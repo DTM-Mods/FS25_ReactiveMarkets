@@ -52,10 +52,10 @@ Mehrspieler: Der Server berechnet die Preise und schickt sie an alle Spieler.
 
 Nicht zusammen mit anderen Mods verwenden, die Verkaufspreise ändern: Market Dynamics, Dynamic Market, Volatile Economy, Supply And Demand. Sie ändern dieselben Preise, und die Ergebnisse vertragen sich nicht.
 
-Änderungen 1.4.0.3:
+Changelog 1.4.0.3:
 - ESC-Seite: Händlernamen werden auf Ultrawide-Bildschirmen (21:9, 32:9) nicht mehr auf einen Buchstaben gekürzt
 
-Änderungen 1.4.0.2:
+Changelog 1.4.0.2:
 - Deutsche Beschreibung hinzugefügt
 - Fehlerbehandlung für die GIANTS-Modprüfung überarbeitet (keine Änderung im Spiel)]]></de>
     </description>
