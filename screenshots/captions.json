@@ -1,0 +1,12 @@
+{
+  "2.jpg": {
+    "title": "Every crop, every buyer",
+    "text": "D shows all crops, not only the ones you have",
+    "at": "bottom"
+  },
+  "3.jpg": {
+    "title": "Price history",
+    "text": "How each buyer's price moved over the last days",
+    "at": "bottom"
+  }
+}
