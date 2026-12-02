@@ -7,7 +7,7 @@
     steps      seller: share of the gap to "min" closed by one batch sold at a buyer
                rival:  share of the gap to "max" closed at every other buyer of that crop
                batchLiters: the normal batch size (one batch = one step)
-    allowance  litres a buyer takes of one crop before its price starts to move (drains
+    allowance  liters a buyer takes of one crop before its price starts to move (drains
                back over the recovery time, like the prices)
     recovery   days until a buyer is ~95% back to normal
     debug      print every sale and its effect to log.txt

@@ -1,0 +1,544 @@
+"""ESC page (docs/specs/page.md, PAGE): adding the page, the crop list, the MARKET, HISTORY and SETTINGS tabs.
+
+The page draws everything with renderText / drawFilledRect; the stand-in records each call, so the tests read
+what the player would see: the texts, and for bars the rectangles.
+"""
+import xml.etree.ElementTree as ET
+
+from harness import MOD_DIR, ROOT, check, near, new_game, test
+
+# The ESC menu as far as the page uses it: Map, Calendar, Prices, Production Chains, Animals
+MENU = r"""
+function newMenu(withProduction, broken)
+    local menu = {controlIDs = {}, pageFrames = {}, registered = {}, tabsAdded = {}}
+    menu.pagingElement = {elements = {}, pages = {}}
+    function menu.pagingElement:addElement(e)
+        self.elements[#self.elements + 1] = e
+        self.pages[#self.pages + 1] = {element = e}
+    end
+    function menu.pagingElement:updateAbsolutePosition() end
+    function menu.pagingElement:updatePageMapping() end
+    function menu:exposeControlsAsFields(name) end
+    if not broken then
+        function menu:registerPage(frame, position, predicate)
+            self.registered[#self.registered + 1] = {frame = frame, position = position}
+            self.pageFrames[#self.pageFrames + 1] = frame
+        end
+    end
+    function menu:addPageTab(frame, icon, uvs) self.tabsAdded[#self.tabsAdded + 1] = {frame = frame, icon = icon} end
+    function menu:rebuildTabList() end
+    for _, name in ipairs({"map", "calendar", "prices", "production", "animals"}) do
+        if name ~= "production" or withProduction then
+            local e = {name = name}
+            function e:isa(class) return self.name == "production" and class == InGameMenuProductionFrame end
+            menu.pagingElement:addElement(e)
+            menu.pageFrames[#menu.pageFrames + 1] = e
+        end
+    end
+    g_gui = {screenControllers = {[InGameMenu] = menu}, loaded = {}}
+    function g_gui:loadGui(path, name, frame, isFrame)
+        self.loaded[#self.loaded + 1] = path
+        frame.tabs = {newTabButton(), newTabButton(), newTabButton()}
+        frame.content = {absPosition = {0.1, 0.1}, absSize = {0.8, 0.7}}
+    end
+    return menu
+end
+
+function addSilo(levels, farmId)
+    local p = newPlaceable("silo" .. (#g_currentMission.placeableSystem.placeables + 1), {farmId = farmId or 1})
+    p.spec_silo = {storages = {{fillLevels = levels}}}
+    table.insert(g_currentMission.placeableSystem.placeables, p)
+    return p
+end
+
+function openPage()
+    menu = newMenu(true)
+    Mission00.loadMission00Finished(g_currentMission)
+    F = ReactiveMarketsFrame.instance
+    F:onFrameOpen()
+    return F
+end
+
+function rowNamed(name)
+    for _, r in ipairs(F:getRows(F.selectedFt)) do if r.name == name then return r end end
+end
+"""
+
+BUYERS = """
+A = newStation("Grain Elevator", {[FT.WHEAT] = 0.5, [FT.BARLEY] = 0.4, [FT.OAT] = 0})
+B = newStation("Mill", {[FT.WHEAT] = 0.45, [FT.FLOUR] = 0.9})
+H = newStation("Pallet Depot", {[FT.CANOLA] = 0.9, [FT.WHEAT] = 0.9}, {hidden = true})
+silo = addSilo({[FT.WHEAT] = 1000, [FT.OAT] = 500, [FT.CANOLA] = 300, [FT.SOYBEAN] = 200})
+"""
+
+U = 0.7 / 680  # one reference pixel of the page's content height
+
+
+def page(extra="", open_page=True, aspect=None, server=True, setup=None):
+    game = new_game(aspect=aspect, server=server, setup=setup)
+    game.run(MENU + BUYERS + extra)
+    if open_page:
+        game.run("openPage()")
+    return game
+
+
+def draw(game):
+    game.run("clearDrawn(); F:draw()")
+    return list(game.ev("drawnTexts()").values())
+
+
+def crops(game):
+    return [c.title for c in game.ev("F.crops").values()]
+
+
+def lin(r, g, b):
+    return ((r / 255) ** 2.2, (g / 255) ** 2.2, (b / 255) ** 2.2)
+
+
+def rects_of(game, color):
+    return [r for r in game.ev("rects").values() if near(r.r, color[0]) and near(r.g, color[1]) and near(r.b, color[2])]
+
+
+def wheel(game, down=True, times=1):
+    button = "Input.MOUSE_BUTTON_WHEEL_DOWN" if down else "Input.MOUSE_BUTTON_WHEEL_UP"
+    for _ in range(times):
+        game.run(f"local b = F.listBox; F:mouseEvent(b.x + 0.01, b.y + b.h / 2, true, false, {button}, false)")
+
+
+def click_row(game, i):
+    game.run(f"local b, r = F.listBox, F.rowBoxes[{i}]; F:mouseEvent(b.x + 0.01, r.y + r.h / 2, true, false, Input.MOUSE_BUTTON_LEFT, false)")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Adding the page
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def page_goes_under_production_chains():
+    game = page(open_page=False)
+    game.run("menu = newMenu(true); Mission00.loadMission00Finished(g_currentMission); F = ReactiveMarketsFrame.instance")
+    check(game.ev("missionsFinished") == 1, "PKG-010 the game's own mission-finished function still runs")
+    check(game.ev("menu.pagingElement.elements[5] == F and menu.pagingElement.pages[5].element == F and menu.pageFrames[5] == F"),
+          "PAGE-001 the page goes right after Production Chains (position 5)")
+    check(game.ev("menu.registered[1].position") == 5, "PAGE-001 registered at position 5")
+    check(game.ev("menu.tabsAdded[1].icon") == MOD_DIR + "gui/rm_tabIcon.dds", "PAGE-001 with the mod's tab icon")
+    check(game.ev("g_gui.loaded[1]") == MOD_DIR + "gui/ReactiveMarketsFrame.xml", "PAGE-001 from the mod's GUI file")
+    check(game.logged("[ReactiveMarkets] ESC page added at position 5 (under Production Chains)") is not None,
+          "PAGE-001 the log says where")
+    game.run("Mission00.loadMission00Finished(g_currentMission)")
+    check(game.ev("#menu.pagingElement.elements") == 6 and game.ev("#menu.registered") == 1, "PAGE-001 the page is added once")
+    dedicated = page(open_page=False)
+    dedicated.run("g_dedicatedServer = {}; menu = newMenu(true); Mission00.loadMission00Finished(g_currentMission)")
+    check(dedicated.ev("ReactiveMarketsFrame.instance") is None and dedicated.ev("#menu.registered") == 0,
+          "PAGE-001 a dedicated server gets no page")
+
+
+@test
+def page_without_production_chains_or_menu():
+    game = page(open_page=False)
+    game.run("menu = newMenu(false); Mission00.loadMission00Finished(g_currentMission); F = ReactiveMarketsFrame.instance")
+    check(game.ev("menu.pagingElement.elements[#menu.pagingElement.elements] == F") and game.ev("menu.registered[1].position") == 5,
+          "PAGE-002 without Production Chains the page goes at the end")
+    check(game.logged("Production Chains page not found, added at the end") is not None, "PAGE-002 and the log says so")
+    broken = page(open_page=False)
+    broken.run("menu = newMenu(true, true); Mission00.loadMission00Finished(g_currentMission)")
+    check(broken.ev("ReactiveMarketsFrame.instance") is None, "PAGE-002 an ESC menu that can't take pages gets none")
+    check(broken.logged("the ESC menu can't take new pages, the Reactive Markets page is not added") is not None,
+          "PAGE-002 with a log line")
+
+
+@test
+def header_and_tabs():
+    root = ET.parse(ROOT / "gui" / "ReactiveMarketsFrame.xml").getroot()
+    title = [e.get("text") for e in root.iter("Text") if e.get("profile") == "fs25_menuHeaderTitle"]
+    check(title == ["REACTIVE MARKETS"], f"PAGE-003 the header reads REACTIVE MARKETS: {title}")
+    tabs = [(b.get("id"), b.get("text"), b.get("onClick")) for b in root.iter("Button")]
+    check(tabs == [("tabs[1]", "MARKET", "onClickTabMarket"), ("tabs[2]", "HISTORY", "onClickTabHistory"),
+                   ("tabs[3]", "SETTINGS", "onClickTabSettings")], f"PAGE-003 the tabs MARKET, HISTORY, SETTINGS: {tabs}")
+    game = page()
+    check(game.ev("F.tab") == 1 and game.ev("F.tabs[1].selected") is True, "PAGE-003 the page opens on MARKET")
+    game.run("F:onClickTabHistory()")
+    check(game.ev("F.tab") == 2 and game.ev("F.tabs[2].selected") and not game.ev("F.tabs[1].selected"),
+          "PAGE-003 a click on HISTORY shows it")
+    game.run("F:onClickTabSettings()")
+    check(game.ev("F.tab") == 3 and game.ev("F.tabs[3].selected"), "PAGE-003 a click on SETTINGS shows it")
+    game.run("F:onClickTabMarket(); F:onClickTabHistory(); F:onFrameOpen()")
+    check(game.ev("F.tab") == 2, "PAGE-003 the page opens again on the tab last shown")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Bottom bar
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def bottom_bar_buttons():
+    game = page()
+    check(game.ev("#F.menuButtons") == 2 and game.ev("F.menuButtons[1].inputAction") == "MENU_BACK",
+          "PAGE-010 MARKET has Back and one more button")
+    check(game.ev("F.menuButtons[2].inputAction") == "MENU_EXTRA_3" and game.ev("F.menuButtons[2].text") == "SHOW ALL CROPS",
+          "PAGE-010 SHOW ALL CROPS on MENU_EXTRA_3")
+    game.run("F.menuButtons[2].callback()")
+    check(game.ev("F.showAll") is True and game.ev("F.menuButtons[2].text") == "SHOW ONLY MY CROPS",
+          "PAGE-010 the button switches to all crops and then reads SHOW ONLY MY CROPS")
+    game.run("F:onClickTabHistory()")
+    check(game.ev("#F.menuButtons") == 2, "PAGE-010 HISTORY has the button too")
+    game.run("F:onClickTabSettings()")
+    check(game.ev("#F.menuButtons") == 1 and game.ev("F.menuButtons[1].inputAction") == "MENU_BACK",
+          "PAGE-010 SETTINGS has only Back")
+
+
+@test
+def switching_jumps_to_the_top_and_rereads():
+    game = page()
+    game.run("g_time = 500; F.listOffset = 3; F.allButtonInfo.callback()")
+    check(game.ev("F.listOffset") == 0, "PAGE-011 the list jumps to the top")
+    check(crops(game) == ["Barley", "Flour", "Wheat"], f"PAGE-011 the list is read again at once: {crops(game)}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Crop list
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def which_crops_are_listed():
+    game = page()
+    check(crops(game) == ["Wheat"], f"PAGE-020 only crops in stock that a listed buyer pays for: {crops(game)}")
+    game.run("F.showAll = true; F:refreshData(true)")
+    check(crops(game) == ["Barley", "Flour", "Wheat"],
+          f"PAGE-020 all crops: every crop a listed buyer pays more than 0 for, sorted by name: {crops(game)}")
+
+
+@test
+def hidden_buyers_appear_nowhere():
+    game = page()
+    check("Canola" not in crops(game), "PAGE-021 a crop only a hidden buyer takes is not listed")
+    names = [r.name for r in game.ev("F:getRows(FT.WHEAT)").values()]
+    check(names == ["Grain Elevator", "Mill"], f"PAGE-021 a hidden buyer is not in the rows: {names}")
+    texts = draw(game)
+    check(not any("Pallet Depot" in t for t in texts), "PAGE-021 the hidden buyer is not drawn on MARKET")
+    game.run("F:onClickTabHistory()")
+    check(not any("Pallet Depot" in t for t in draw(game)), "PAGE-021 nor on HISTORY")
+
+
+@test
+def crop_list_rows():
+    game = page()
+    texts = draw(game)
+    check("YOUR CROPS" in texts and "YOU HAVE" in texts, "PAGE-022 the headings YOUR CROPS and YOU HAVE")
+    check("Wheat" in texts and "1,000 l" in texts, "PAGE-022 a row has the crop and its stock")
+    check("icons/wheat.dds" in game.ev("icons").values(), "PAGE-022 a row has the crop's icon")
+    check("Only crops you have and can sell (no robots, no production inputs)." in texts, "PAGE-022 the note under my crops")
+    game.run("F.allButtonInfo.callback()")
+    texts = draw(game)
+    check("ALL CROPS" in texts and "Barley" in texts and "-" in texts, "PAGE-022 all crops: a crop without stock shows -")
+    check("Every crop a buyer takes." in texts, "PAGE-022 the note under all crops")
+    game.run("FILL_TYPES[FT.BARLEY].title = 'Barley of a quite extraordinarily long name for a crop list'; F:refreshData(true)")
+    texts = draw(game)
+    cut = [t for t in texts if t.startswith("Barley of") and t.endswith("...")]
+    check(len(cut) == 1 and len(cut[0]) < 60, f"PAGE-022 a long name is cut with ...: {cut}")
+
+
+@test
+def eleven_rows_and_the_mouse_wheel():
+    many = "\n".join(f"S{i} = newStation('Buyer {i}', {{[{i}] = 1}})" for i in range(1, 16))
+    game = page("silo.spec_silo.storages[1].fillLevels = {}; for i = 1, 15 do silo.spec_silo.storages[1].fillLevels[i] = 100 end\n" + many)
+    game.run("F:refreshData(true)")
+    draw(game)
+    check(len(crops(game)) == 15 and game.ev("#F.rowBoxes") == 11, "PAGE-023 the list shows 11 of 15 rows")
+    check(len(rects_of(game, lin(150, 150, 150))) == 1, "PAGE-023 a scroll bar shows with more than 11 crops")
+    wheel(game)
+    check(game.ev("F.listOffset") == 1, "PAGE-023 the wheel scrolls one row")
+    wheel(game, times=10)
+    check(game.ev("F.listOffset") == 4, "PAGE-023 never past the end (15 - 11)")
+    wheel(game, down=False, times=10)
+    check(game.ev("F.listOffset") == 0, "PAGE-023 never past the top")
+    game.run("F:mouseEvent(0.99, 0.99, true, false, Input.MOUSE_BUTTON_WHEEL_DOWN, false)")
+    check(game.ev("F.listOffset") == 0, "PAGE-023 the wheel outside the list does nothing")
+    few = page()
+    draw(few)
+    check(len(rects_of(few, lin(150, 150, 150))) == 0, "PAGE-023 no scroll bar with 11 crops or fewer")
+
+
+@test
+def click_selects_a_crop():
+    game = page()
+    game.run("F.allButtonInfo.callback()")
+    draw(game)
+    click_row(game, 2)
+    check(game.ev("F.selectedFt == FT.FLOUR"), "PAGE-024 a left click selects the crop of the row")
+    game.run("F:refreshData(true)")
+    check(game.ev("F.selectedFt == FT.FLOUR"), "PAGE-024 the selection stays while the crop is listed")
+    game.run("B.prices[FT.FLOUR] = 0; F:refreshData(true)")
+    check(game.ev("F.selectedFt == FT.BARLEY"), "PAGE-024 otherwise the first crop is selected")
+
+
+@test
+def list_is_read_at_most_every_two_seconds():
+    game = page()
+    game.run("silo.spec_silo.storages[1].fillLevels[FT.BARLEY] = 800; g_time = 1000")
+    draw(game)
+    check(crops(game) == ["Wheat"], "PAGE-025 not read again within 2 seconds")
+    game.run("g_time = 2100")
+    draw(game)
+    check(crops(game) == ["Barley", "Wheat"], f"PAGE-025 read again after 2 seconds: {crops(game)}")
+    game.run("silo.spec_silo.storages[1].fillLevels[FT.FLOUR] = 10; g_time = 2200; F:onFrameOpen()")
+    check(crops(game) == ["Barley", "Flour", "Wheat"], f"PAGE-025 read at once when the page opens: {crops(game)}")
+
+
+@test
+def nothing_to_show():
+    game = page("silo.spec_silo.storages[1].fillLevels = {}")
+    game.run("F:refreshData(true)")
+    texts = draw(game)
+    check("You have nothing in stock that a buyer takes. Press the button on the bottom bar to show all crops." in texts,
+          "PAGE-026 the page says the farm has nothing a buyer takes")
+    empty = new_game()
+    empty.run(MENU + "openPage(); F.allButtonInfo.callback()")
+    check("No buyers found yet." in draw(empty), "PAGE-026 all crops without buyers: No buyers found yet.")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Selected crop
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def crop_header_line():
+    game = page()
+    texts = draw(game)
+    check("Wheat" in texts and "you have 1,000 l" in texts, "PAGE-030 the crop's name and how much the farm has")
+    check(list(game.ev("icons").values()).count("icons/wheat.dds") == 2, "PAGE-030 the crop's icon in the header too")
+    game.run("F.allButtonInfo.callback(); F.selectedFt = FT.BARLEY")
+    check("you have none" in draw(game), "PAGE-030 you have none without stock")
+
+
+@test
+def best_place_to_sell():
+    game = page("ReactiveMarkets.setHunger(A, FT.WHEAT, 0.98)")
+    texts = draw(game)
+    check("BEST PLACE TO SELL:  Grain Elevator  -  $490 / 1,000 l  (-2.0%)" in texts,
+          f"PAGE-031 the best buyer, its price and its change: {[t for t in texts if 'BEST' in t]}")
+    game.run("ReactiveMarkets.setHunger(A, FT.WHEAT, 0.999)")
+    texts = draw(game)
+    check("BEST PLACE TO SELL:  Grain Elevator  -  $500 / 1,000 l  (-0.1%)" in texts,
+          f"PAGE-031 a change of 0.1 % is shown: {[t for t in texts if 'BEST' in t]}")
+    game.run("ReactiveMarkets.setHunger(A, FT.WHEAT, 1.0003)")
+    texts = draw(game)
+    check("BEST PLACE TO SELL:  Grain Elevator  -  $500 / 1,000 l" in texts,
+          f"PAGE-031 no change shown under 0.05 %: {[t for t in texts if 'BEST' in t]}")
+    game.run("A.name = string.rep('Very Long Buyer Name ', 8)")
+    best = [t for t in draw(game) if t.startswith("BEST PLACE TO SELL:")]
+    check(len(best) == 1 and "...  -  $500 / 1,000 l" in best[0], f"PAGE-031 a long buyer name is cut to fit: {best}")
+
+
+YEAR = "FILL_TYPES[FT.WHEAT].economy = {history = {0.4, 0.5, 0.45, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3}}"
+
+
+@test
+def normal_price_today():
+    game = page("ReactiveMarkets.setHunger(A, FT.WHEAT, 0.98); " + YEAR)
+    texts = draw(game)
+    check("NORMAL PRICE TODAY:  $500  (80%)" in texts,
+          f"PAGE-032 the best buyer's price without its factor and this month vs the year's best: {[t for t in texts if 'NORMAL' in t]}")
+    game.run("FILL_TYPES[FT.WHEAT].economy = {factors = {0.9, 1.2, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0}}")
+    check(near(game.ev("ReactiveMarketsFrame.getYearBand(FT.WHEAT).percent"), 75), "PAGE-032 without a history: the seasonal factors")
+    game.run("FILL_TYPES[FT.WHEAT].economy = {history = {2, 1}}; g_currentMission.environment.currentPeriod = 1")
+    check(game.ev("ReactiveMarketsFrame.getYearBand(FT.WHEAT).percent") == 100, "PAGE-032 at most 100")
+
+
+@test
+def advice_bands():
+    game = page()
+    expected = [(100, "SELL NOW"), (95, "SELL NOW"), (94, "CONSIDER SELLING"), (90, "CONSIDER SELLING"),
+                (89, "BETTER WAIT"), (75, "BETTER WAIT"), (74, "WAIT"), (10, "WAIT")]
+    for percent, advice in expected:
+        game.run(f"FILL_TYPES[FT.WHEAT].economy = {{history = {{{percent}, 100}}}}")
+        got = game.ev("ReactiveMarketsFrame.getYearBand(FT.WHEAT).advice")
+        check(got == advice, f"PAGE-033 {percent} % gives {advice}, not {got}")
+    game.run("FILL_TYPES[FT.WHEAT].economy = {history = {80, 100}}")
+    draw(game)
+    t = game.ev("drawnText('BETTER WAIT')")
+    band = game.ev("ReactiveMarketsFrame.BANDS[3].color")
+    check(t is not None and all(near(t.color[i], band[i]) for i in range(1, 5)), "PAGE-033 the advice is drawn in the band's color")
+    game.run("FILL_TYPES[FT.WHEAT].economy = nil")
+    texts = draw(game)
+    check(game.ev("ReactiveMarketsFrame.getYearBand(FT.WHEAT)") is None and "NORMAL PRICE TODAY:  $500" in texts,
+          "PAGE-033 without a yearly price line: no percentage")
+    check(not any(a in texts for a in ("SELL NOW", "CONSIDER SELLING", "BETTER WAIT", "WAIT")), "PAGE-033 and no advice")
+    game.run(YEAR + "; g_currentMission.environment.currentPeriod = nil")
+    check(game.ev("ReactiveMarketsFrame.getYearBand(FT.WHEAT)") is None, "PAGE-033 without a current month: no advice")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# MARKET tab
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def market_columns():
+    texts = draw(page())
+    for heading in ("BUYER", "PRICE / 1,000 l", "VS NORMAL", "ALLOWANCE LEFT", "6 MONTHS"):
+        check(heading in texts, f"PAGE-040 the column {heading}")
+
+
+TEN = "\n".join(f"W{i} = newStation('Buyer {i:02d}', {{[FT.WHEAT] = {0.2 + i * 0.01:.2f}}})" for i in range(1, 11))
+
+
+@test
+def market_rows():
+    game = page(TEN + "\nT1 = newStation('Beta', {[FT.WHEAT] = 0.33}); T2 = newStation('Alpha', {[FT.WHEAT] = 0.33})"
+                "\nZ = newStation('Closed', {[FT.WHEAT] = 0})")
+    names = [r.name for r in game.ev("F:getRows(FT.WHEAT)").values()]
+    check(names[:3] == ["Grain Elevator", "Mill", "Alpha"] and names[3] == "Beta",
+          f"PAGE-041 best price first, the same price by name: {names}")
+    check("Closed" not in names, "PAGE-041 a buyer paying 0 is left out")
+    texts = draw(game)
+    shown = [n for n in names if n in texts]
+    check(shown == names[:8], f"PAGE-041 up to 8 buyers are shown: {shown}")
+    check("$500" in texts and "$450" in texts, "PAGE-041 each row has its price per 1,000 l")
+    game.run("ReactiveMarkets.setHunger(A, FT.WHEAT, 1.012); ReactiveMarkets.setHunger(B, FT.WHEAT, 0.994)")
+    texts = draw(game)
+    check("+1.2%" in texts and "-0.6%" in texts and "-" in texts, "PAGE-041 the change from normal: +1.2%, -0.6%, -")
+    game.run("ReactiveMarkets.setHunger(A, FT.WHEAT, 1.001); ReactiveMarkets.setHunger(B, FT.WHEAT, 1.0004)")
+    texts = draw(game)
+    check("+0.1%" in texts and "+0.0%" not in texts, "PAGE-041 a change of 0.05 % or more is shown, a smaller one is -")
+    check(game.ev("#F:getRows(FT.WHEAT)[1].history") == 145, "PAGE-041 each row has its 6-day graph")
+
+
+@test
+def allowance_left():
+    game = page("C = newStation('Farmers Market', {[FT.WHEAT] = 0.4})")
+    game.run("ReactiveMarkets.volume[B] = {[FT.WHEAT] = 150000}; ReactiveMarkets.volume[A] = {[FT.WHEAT] = 300000}")
+    check(game.ev("rowNamed('Mill').allowanceLeft") == 50000, "PAGE-042 allowance minus liters taken lately")
+    check(game.ev("rowNamed('Grain Elevator').allowanceLeft") == 0, "PAGE-042 never below 0")
+    texts = draw(game)
+    check("50,000 l" in texts and "0 l" in texts and "200,000 l" in texts, "PAGE-042 the allowance left as <n> l")
+    tracks = {round(r.y, 9): r.w for r in rects_of(game, lin(80, 80, 80))}
+    fills = {round(r.y, 9): r.w for r in rects_of(game, lin(22, 175, 210))}
+    ratios = sorted(round(fills[y] / tracks[y], 6) for y in fills)
+    check(ratios == [0.25, 1.0], f"PAGE-042 the bar is a quarter full at 50,000 l and full at 200,000 l: {ratios}")
+
+
+@test
+def graph_span_heading():
+    game = page()
+    for per_month, text in ((1, "6 MONTHS"), (3, "2 MONTHS"), (4, "1.5 MONTHS"), (6, "1 MONTH"), (2, "3 MONTHS")):
+        game.run(f"g_currentMission.environment.daysPerPeriod = {per_month}")
+        check(game.ev("ReactiveMarketsFrame.getGraphSpanText()") == text, f"PAGE-043 {per_month} days per month: {text}")
+    game.run("g_currentMission.environment.daysPerPeriod = nil")
+    check(game.ev("ReactiveMarketsFrame.getGraphSpanText()") == "6 DAYS", "PAGE-043 without days per month: 6 DAYS")
+    game.run("g_currentMission.environment.daysPerPeriod = 1; clearDrawn(); F:draw()")
+    check(near(game.ev("drawnText('6 MONTHS').size"), 16 * U), "PAGE-043 the heading at full size when it fits")
+    game.run("g_currentMission.environment.daysPerPeriod = 4; F.content.absSize = {0.3, 0.7}; clearDrawn(); F:draw()")
+    check(game.ev("drawnText('1.5 MONTHS').size") < 16 * U * 0.99, "PAGE-043 made smaller when it doesn't fit")
+
+
+@test
+def market_footer_and_key():
+    texts = draw(page())
+    check("Prices move when one buyer takes more than its free allowance (200,000 l)." in texts, "PAGE-044 the allowance line")
+    check("Rival buyers of the same crop then pay a little more. Back to normal in about 6 in-game days." in texts,
+          "PAGE-044 the rivals and recovery line")
+    check("NORMAL PRICE TODAY vs. the highest monthly price this year:" in texts, "PAGE-044 the key's title")
+    for item in ("95% or more", "Sell now", "90 - 95%", "Consider selling", "75 - 90%", "Better wait", "under 75%", "Wait"):
+        check(item in texts, f"PAGE-044 the key has {item}")
+
+
+@test
+def buyer_names_fit_on_every_screen_shape():
+    for aspect in (16 / 9, 21 / 9, 32 / 9):
+        # on a wider screen the menu keeps its 16:9 size in the middle: a smaller share of the screen width
+        game = page(aspect=aspect)
+        game.run(f"F.content.absSize = {{0.8 * (16 / 9) / {aspect}, 0.7}}; ReactiveMarkets.setHunger(A, FT.WHEAT, 0.99)")
+        texts = draw(game)
+        rows = [t for t in texts if t.startswith("Grain") and "BEST" not in t]
+        check(rows == ["Grain Elevator"], f"PAGE-045 the buyer name is whole at {aspect:.2f}: {rows}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# HISTORY tab and the graph history
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def history_tab():
+    game = page(TEN + "\nReactiveMarkets.setHunger(A, FT.WHEAT, 1.012)")
+    game.run("F:onClickTabHistory()")
+    texts = draw(game)
+    for label in ("+15%", "+10%", "+5%", "+0%", "-5%", "-10%", "-15%", "6 days ago", "now"):
+        check(label in texts, f"PAGE-050 the axis and time labels: {label}")
+    names = [r.name for r in game.ev("F:getRows(FT.WHEAT)").values()]
+    legend = [t for t in texts if t in names]
+    check(legend == names[:8], f"PAGE-050 up to 8 buyers in the MARKET order: {legend}")
+    colors = {tuple(round(c, 4) for c in t.color.values()) for t in game.ev("texts").values() if t.str in names}
+    check(len(colors) == 8, f"PAGE-050 each buyer in its own color: {len(colors)} colors")
+    check("+ 4 more" in texts, "PAGE-050 + <n> more for the buyers past 8")
+    check("+1.2%" in texts, "PAGE-050 each buyer's current change")
+    check(not any(t.startswith("BUYER") or t.startswith("ALLOWANCE") for t in texts), "PAGE-050 no MARKET table on HISTORY")
+
+
+@test
+def history_is_recorded_every_hour():
+    game = page("ReactiveMarkets.setHunger(A, FT.WHEAT, 0.9)")
+    game.run("g_messageCenter:publish(MessageType.HOUR_CHANGED)")
+    check(game.ev("#ReactiveMarkets.history[A][FT.WHEAT]") == 1, "PAGE-060 one point per in-game hour")
+    check(game.ev("ReactiveMarkets.history[B]") is None, "PAGE-060 a buyer at normal without history records nothing")
+    game.run("for i = 1, 200 do g_messageCenter:publish(MessageType.HOUR_CHANGED) end")
+    check(game.ev("#ReactiveMarkets.history[A][FT.WHEAT]") == 144, "PAGE-060 the last 144 hours are kept")
+    game.run("ReactiveMarkets.hunger = {}; for i = 1, 144 do g_messageCenter:publish(MessageType.HOUR_CHANGED) end")
+    check(game.ev("ReactiveMarkets.history[A]") is None, "PAGE-060 a history all at 1.00 is dropped")
+    client = page(server=False)
+    client.run("ReactiveMarkets.hunger[A] = {[FT.WHEAT] = 1.05}; g_messageCenter:publish(MessageType.HOUR_CHANGED)")
+    check(client.ev("ReactiveMarkets.history[A][FT.WHEAT][1]") == 1.05, "PAGE-060 a client records its own history")
+
+
+@test
+def graph_points():
+    game = page("ReactiveMarkets.setHunger(A, FT.WHEAT, 0.9)")
+    game.run("g_messageCenter:publish(MessageType.HOUR_CHANGED); ReactiveMarkets.setHunger(A, FT.WHEAT, 0.95)")
+    values = list(game.ev("ReactiveMarkets.getHistory(A, FT.WHEAT)").values())
+    check(len(values) == 145, "PAGE-061 a graph has 145 points")
+    check(values[:143] == [1.0] * 143 and near(values[143], 0.9 + 0.1 * (1 - 0.05 ** (1 / 144)))
+          and values[144] == 0.95, f"PAGE-061 padded with 1.00, the recorded hour, then the factor now: {values[-3:]}")
+
+
+@test
+def history_is_not_saved():
+    game = page("ReactiveMarkets.setHunger(A, FT.WHEAT, 0.9)")
+    game.run("g_messageCenter:publish(MessageType.HOUR_CHANGED); FSCareerMissionInfo.saveToXMLFile(g_currentMission.missionInfo)")
+    saved = game.files.vfs["/savegame1/reactiveMarkets.xml"]
+    check("history" not in saved, "PAGE-062 the savegame file has no history")
+    game.run("ReactiveMarkets:deleteMap(); ReactiveMarkets:loadMap('map'); g_currentMission.isMissionStarted = true; ReactiveMarkets:update(16)")
+    values = list(game.ev("ReactiveMarkets.getHistory(A, FT.WHEAT)").values())
+    check(values[:144] == [1.0] * 144, "PAGE-062 after loading the graph starts flat")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# SETTINGS tab
+# ---------------------------------------------------------------------------------------------------------------
+
+@test
+def settings_tab():
+    game = page()
+    game.run("F:onClickTabSettings()")
+    texts = draw(game)
+    pairs = [("Free allowance per buyer and crop", "200,000 l"), ("Price limits", "-15%  to  +15%"),
+             ("Step at the buyer you sell to", "4% of the gap per 30,000 l"),
+             ("Step at every rival buyer", "2% of the gap per 30,000 l"),
+             ("Back to normal after", "about 6 in-game days"), ("Debug log", "on")]
+    for label, value in pairs:
+        check(label in texts and value in texts, f"PAGE-070 the SETTINGS tab shows {label}: {value}")
+    check("These are read when a savegame loads, from modSettings/FS25_ReactiveMarkets.xml (on a server: the server's copy)."
+          in texts, "PAGE-070 the note under the settings")
+    game.run("ReactiveMarkets.settings.debug = false")
+    check("off" in draw(game), "PAGE-070 Debug log off")
+
+
+@test
+def settings_tab_has_no_list():
+    game = page()
+    game.run("F.allButtonInfo.callback(); F:onClickTabSettings()")
+    texts = draw(game)
+    check("ALL CROPS" not in texts and "YOUR CROPS" not in texts and game.ev("F.listBox") is None,
+          "PAGE-071 no crop list on SETTINGS")
+    selected = game.ev("F.selectedFt")
+    game.run("F.listOffset = 0; F:mouseEvent(0.15, 0.5, true, false, Input.MOUSE_BUTTON_WHEEL_DOWN, false);"
+             "F:mouseEvent(0.15, 0.5, true, false, Input.MOUSE_BUTTON_LEFT, false)")
+    check(game.ev("F.listOffset") == 0 and game.ev("F.selectedFt") == selected, "PAGE-071 clicks and the wheel do nothing")
