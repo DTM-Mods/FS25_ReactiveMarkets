@@ -166,6 +166,25 @@ def header_and_tabs():
     check(game.ev("F.tab") == 2, "PAGE-003 the page opens again on the tab last shown")
 
 
+@test
+def header_icon():
+    game = page(open_page=False)
+    game.run("""
+        menu = newMenu(true)
+        local load = g_gui.loadGui
+        function g_gui:loadGui(path, name, frame, isFrame)
+            load(self, path, name, frame, isFrame)
+            frame.headerIcon = {setImageFilename = function(self, f) self.file = f end,
+                                setImageUVs = function(self, _, ...) self.uvs = {...} end}
+        end
+        local getUVs = GuiUtils.getUVs
+        GuiUtils.getUVs = function(p, s) uvArgs = {p, s} return getUVs(p, s) end
+        Mission00.loadMission00Finished(g_currentMission); F = ReactiveMarketsFrame.instance""")
+    check(game.ev("F.headerIcon.file") == MOD_DIR + "gui/rm_tabIcon.dds", "PAGE-004 the header shows the mod's tab icon")
+    check(list(game.ev("uvArgs[1]").values()) == [0, 0, 256, 256] and list(game.ev("uvArgs[2]").values()) == [256, 256]
+          and list(game.ev("F.headerIcon.uvs").values()) == [0, 0, 1, 1], "PAGE-004 the whole 256 x 256 image")
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Bottom bar
 # ---------------------------------------------------------------------------------------------------------------
@@ -295,6 +314,56 @@ def nothing_to_show():
     empty = new_game()
     empty.run(MENU + "openPage(); F.allButtonInfo.callback()")
     check("No buyers found yet." in draw(empty), "PAGE-026 all crops without buyers: No buyers found yet.")
+
+
+def drawn_exact(game, text):
+    return [t for t in game.ev("texts").values() if t.str == text]
+
+
+def color_of(item):
+    """(r, g, b) of a recorded rectangle or text."""
+    if item.color is not None:
+        return tuple(list(item.color.values())[:3])
+    return (item.r, item.g, item.b)
+
+
+def same(color, expected):
+    return color is not None and all(near(a, b, 1e-4) for a, b in zip(color, expected))
+
+
+GREEN, ROW1, ROW2, HOVER = lin(130, 171, 13), lin(43, 43, 43), lin(52, 52, 52), lin(62, 62, 62)
+BLACK, WHITE, UP, DOWN = (0, 0, 0), (0.92, 0.92, 0.90), (0.59, 0.84, 0.16), (0.92, 0.33, 0.27)
+
+
+def list_row_color(game, i):
+    """The background color of the crop list's row i (the rectangle at the list's left edge, 2 u above the row bottom)."""
+    box = game.ev(f"F.rowBoxes[{i}]")
+    found = [r for r in game.ev("rects").values() if near(r.x, 0.1) and near(r.y, box.y + 2 * U)]
+    return color_of(found[0]) if len(found) == 1 else None
+
+
+@test
+def crop_list_colors():
+    game = page()
+    game.run("F.allButtonInfo.callback()")  # Barley, Flour, Wheat; Wheat stays selected
+    draw(game)
+    check(same(list_row_color(game, 3), GREEN), f"PAGE-027 the selected crop's row is green: {list_row_color(game, 3)}")
+    check(same(color_of(drawn_exact(game, "Wheat")[0]), BLACK), "PAGE-027 with black text")
+    check(same(color_of(drawn_exact(game, "Barley")[0]), WHITE), "PAGE-027 the other rows have white text")
+    check(same(list_row_color(game, 1), ROW1) and same(list_row_color(game, 2), ROW2),
+          f"PAGE-027 the other rows alternate the two stripes: {list_row_color(game, 1)} {list_row_color(game, 2)}")
+    game.run("local b, r = F.listBox, F.rowBoxes[1]; F:mouseEvent(b.x + 0.01, r.y + r.h / 2, false, false, 0, false)")
+    draw(game)
+    check(same(list_row_color(game, 1), HOVER), f"PAGE-027 the row under the mouse is lighter: {list_row_color(game, 1)}")
+    check(same(list_row_color(game, 2), ROW2) and same(list_row_color(game, 3), GREEN), "PAGE-027 only that row")
+    check(game.ev("F.selectedFt == FT.WHEAT"), "PAGE-027 hovering doesn't select")
+
+
+@test
+def page_shows_the_local_farm():
+    game = page("g_currentMission.farmId = 2; addSilo({[FT.BARLEY] = 700}, 2)")
+    check(crops(game) == ["Barley"], f"STOCK-006 the page lists the stock of the local player's farm: {crops(game)}")
+    check("you have 700 l" in draw(game), "STOCK-006 and shows that farm's amount")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -451,6 +520,49 @@ def buyer_names_fit_on_every_screen_shape():
         texts = draw(game)
         rows = [t for t in texts if t.startswith("Grain") and "BEST" not in t]
         check(rows == ["Grain Elevator"], f"PAGE-045 the buyer name is whole at {aspect:.2f}: {rows}")
+
+
+@test
+def market_colors_and_graphs():
+    game = page("C = newStation('Farmers Market', {[FT.WHEAT] = 0.4}); D = newStation('Bakery', {[FT.WHEAT] = 0.3})")
+    game.run("ReactiveMarkets.setHunger(A, FT.WHEAT, 1.012); ReactiveMarkets.setHunger(B, FT.WHEAT, 1.075);"
+             "ReactiveMarkets.setHunger(C, FT.WHEAT, 0.95)")
+    draw(game)
+    rx, rw = 0.1 + 0.8 * 0.31 + 0.8 * 0.025, 0.8 - 0.8 * 0.31 - 0.8 * 0.025
+    rows = [r for r in game.ev("rects").values() if near(r.x, rx) and near(r.w, rw) and near(r.h, 45 * U)]
+    check(len(rows) == 4 and same(color_of(rows[0]), GREEN) and not any(same(color_of(r), GREEN) for r in rows[1:]),
+          f"PAGE-046 only the best buyer's row is green: {[color_of(r) for r in rows]}")
+    for text in ("Grain Elevator", "$506", "+1.2%"):
+        got = drawn_exact(game, text)
+        check(len(got) == 1 and same(color_of(got[0]), BLACK), f"PAGE-046 the best row's {text} is black")
+    for text, color, what in (("$484", UP, "a price above normal is green"), ("+7.5%", UP, "its change is green"),
+                              ("$380", DOWN, "a price below normal is red"), ("-5.0%", DOWN, "its change is red"),
+                              ("$300", WHITE, "a price at normal is white")):
+        got = drawn_exact(game, text)
+        check(len(got) == 1 and same(color_of(got[0]), color), f"PAGE-046 {what}: {text}")
+
+    def row_cy(i):
+        return 0.8 - 82 * U - 20 * U - (i - 1) * 48 * U - 24 * U
+
+    def dots(color, i):
+        """Graph points of row i in `color`: their center's height above the row's center."""
+        cy = row_cy(i)
+        return [r.y + r.h / 2 - cy for r in game.ev("rects").values()
+                if same(color_of(r), color) and near(r.h, 2.5 * U) and abs(r.y + r.h / 2 - cy) < 20 * U]
+
+    up, down, flat = dots(lin(150, 215, 40), 2), dots(lin(235, 85, 70), 3), dots(lin(95, 95, 95), 4)
+    check(up and down and flat, "PAGE-046 the graphs are green above normal, red below, gray at normal")
+    mids = [r for r in game.ev("rects").values() if same(color_of(r), lin(95, 95, 95)) and near(r.h, U)
+            and near(r.y, row_cy(2))]
+    check(len(mids) == 1, "PAGE-046 a graph has its middle line at the row's center")
+    check(near(min(up), 0, 1e-9), f"PAGE-046 a factor of 1.00 is on the middle line: {min(up)}")
+    check(near(max(up), 0.075 / 0.15 * 18 * U, 1e-9), f"PAGE-046 +7.5 % is halfway up to +15 %: {max(up) / U} u")
+    check(near(min(down), -0.05 / 0.15 * 18 * U, 1e-9), f"PAGE-046 -5 % is a third of the way down to -15 %: {min(down) / U} u")
+    # the Bakery at 1.30 (0.39 / l) moves to the third row, above the Farmers Market
+    game.run("ReactiveMarkets.settings.maxHunger = 1.3; ReactiveMarkets.setHunger(D, FT.WHEAT, 1.3)")
+    draw(game)
+    up = dots(lin(150, 215, 40), 3)
+    check(near(max(up), 18 * U, 1e-9), f"PAGE-046 the graph spans +15 % whatever the limits: {max(up) / U} u")
 
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -12,6 +12,7 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
   can't take new pages gets no page and a log line.
 - **PAGE-003** The page has the header REACTIVE MARKETS and the tabs MARKET, HISTORY and SETTINGS; it opens on
   MARKET, a click on a tab shows that tab, and the page opens again on the tab last shown.
+- **PAGE-004** The page header shows the mod's tab icon (`gui/rm_tabIcon.dds`, the whole 256 x 256 image).
 
 ## Bottom bar
 - **PAGE-010** The bottom bar has Back, and on MARKET and HISTORY the button SHOW ALL CROPS (the game's
@@ -35,6 +36,8 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
   opens.
 - **PAGE-026** With no crop to show, the page says "You have nothing in stock that a buyer takes. Press the button
   on the bottom bar to show all crops." (with all crops: "No buyers found yet.").
+- **PAGE-027** The selected crop's row is the game's highlight green with black text, the row under the mouse
+  pointer is a lighter gray, and the other rows alternate the game's two list stripes.
 
 ## Selected crop
 - **PAGE-030** The top line shows the crop's icon and name and "you have <n> l" or "you have none".
@@ -63,8 +66,10 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
   90 - 95% Consider selling, 75 - 90% Better wait, under 75% Wait.
 - **PAGE-045** A buyer name that fits its column at 16:9 is shown whole at 21:9 and 32:9 too: gaps and columns
   keep their size on every screen shape (1.4.0.3).
-- **PAGE-046** The best buyer's row is green with dark text, rises are green and falls red, and a graph's middle
-  line is the normal price, its top and bottom the price limits. [manual]
+- **PAGE-046** The best buyer's row is the game's highlight green with black text. On the other rows a price
+  above normal (its price, its change and its graph) is green, one below normal red, and one at normal white with
+  a gray graph. A row's graph has a middle line at the normal price and spans -15 % to +15 % from bottom to top,
+  whatever limits the settings give.
 
 ## HISTORY tab
 - **PAGE-050** One big graph with a line per buyer (up to 8, in the MARKET order, each in its own color), the

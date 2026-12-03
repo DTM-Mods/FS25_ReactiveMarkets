@@ -17,7 +17,7 @@ RMF.TAB_MARKET, RMF.TAB_HISTORY, RMF.TAB_SETTINGS = 1, 2, 3
 RMF.MAX_ROWS = 8      -- top buyers only, best price first (user: you only need the top ones)
 
 -- Shapes from drawFilledRect come out much brighter than text with the same numbers (seen in game 2026-11-19:
--- 0.17 grey rows looked light grey), so shape colours are written as sRGB and converted to linear here.
+-- 0.17 gray rows looked light gray), so shape colors are written as sRGB and converted to linear here.
 local function lin(r, g, b, a)
     return {(r / 255) ^ 2.2, (g / 255) ^ 2.2, (b / 255) ^ 2.2, a or 1}
 end
@@ -648,7 +648,7 @@ function RMF:drawCropHeader(x, top, w, u, ft, rows)
     local best = rows[1]
     if best ~= nil then
         local lsize = 16 * u
-        -- the whole line in the band colour, the advice centred under it at 75 % size (mockup page_pricecolor_v7)
+        -- the whole line in the band color, the advice centered under it at 75 % size (mockup page_pricecolor_v7)
         local band = RMF.getYearBand(ft)
         local normal = "NORMAL PRICE TODAY:  " .. money(best.normal) ..
             (band ~= nil and string.format("  (%d%%)", math.floor(band.percent + 0.5)) or "")
@@ -729,7 +729,7 @@ function RMF:drawMarket(x, top, w, u, rows)
         end
         text(cBar + barW + 8 * ux, cy, 15 * u, liters(r.allowanceLeft), best and DARK or GREY)
 
-        -- 6-day graph, centre line = normal price, top / bottom = the price limits
+        -- 6-day graph, center line = normal price, top / bottom = -15 % / +15 % (the default limits, not the settings)
         local gw, gh = w * 0.14, rowH - 12 * u
         rect(cGraph, cy, gw, 1 * u, best and R_TRACK_ON_GREEN or R_MID)
         graph(cGraph, cy - gh / 2, gw, gh, r.history, best and R_DARK or (lineColor or R_MID), 0.15, 2.5 * u)

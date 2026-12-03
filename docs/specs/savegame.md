@@ -17,6 +17,8 @@ folder, written by the server whenever the game saves and read back once when th
   its factor (held to the current limits; within 0.0005 of 1.00 it is normal) and its volume when 1 l or more.
   Other entries are skipped, and the log says `loaded <n> factors (<m> skipped)`.
 - **SAVE-012** Without the file (a new savegame) every buyer starts at normal with its full allowance.
+- **SAVE-013** When the mission has started the server logs `found <n> buyers at start (more are added as the game
+  asks their prices)`, with or without a file.
 
 ## Leaving
 - **SAVE-020** Leaving the savegame clears every factor, allowance, graph history, pending sync and unload, so

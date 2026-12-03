@@ -89,7 +89,10 @@ def load_once_on_the_server_when_started():
     game = game_with_stations(files=files)
     game.run("ReactiveMarkets:update(16)")
     check(game.hunger("B", "WHEAT") == 1.0, "SAVE-010 nothing is read before the mission has started")
+    check(game.logged("found ") is None, "SAVE-013 the buyers are counted when the mission has started, not before")
     game.start()
+    check(game.logged("[ReactiveMarkets] found 4 buyers at start (more are added as the game asks their prices)")
+          is not None, "SAVE-013 the server logs how many buyers it found, with a file")
     check(near(game.hunger("B", "WHEAT"), 1.1), "SAVE-010 the file is read when the mission has started")
     game.run("ReactiveMarkets.setHunger(B, FT.WHEAT, 1.0, true); ReactiveMarkets:update(16)")
     check(game.hunger("B", "WHEAT") == 1.0, "SAVE-010 the file is read only once")
@@ -142,6 +145,8 @@ def new_savegame_starts_normal():
     check(game.ev("next(ReactiveMarkets.hunger)") is None and game.ev("next(ReactiveMarkets.volume)") is None,
           "SAVE-012 without a file every buyer is normal with its full allowance")
     check(game.logged("] loaded ") is None, "SAVE-012 no factor is loaded")
+    check(game.logged("[ReactiveMarkets] found 4 buyers at start (more are added as the game asks their prices)")
+          is not None, "SAVE-013 the server logs how many buyers it found, without a file too")
 
 
 @test
