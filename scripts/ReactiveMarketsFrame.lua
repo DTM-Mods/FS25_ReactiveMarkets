@@ -1,8 +1,8 @@
 -- Reactive Markets (PropaineX): the "Reactive Markets" page in the ESC menu, right under Production Chains.
--- Design: previews/page_croplist_v1.png (user OK'd 2026-11-19, "build it like this").
+-- Design: the crop-list mockup the user OK'd on 2026-11-19 ("build it like this").
 --   left     : your crops (icon, name, how much you have); D on the bottom bar shows every crop instead
 --   MARKET   : the selected crop's buyers with price, change from normal, free allowance left and a 6-day graph
---   HISTORY  : the selected crop, one big graph with every buyer's line over the last 6 in-game days
+--   HISTORY  : the selected crop, one big graph with every buyer's line over the last 6 in-game days (shown in months)
 --   SETTINGS : the numbers the market runs on (read only; edit modSettings/FS25_ReactiveMarkets.xml)
 -- Header and tabs come from GUI XML; everything in the content area is drawn here with drawFilledRect/renderText.
 
@@ -824,7 +824,7 @@ function RMF:drawHistory(x, top, w, h, u, rows)
         rect(gx, ly, gw, 1 * u, math.abs(lv - 1) < 1e-6 and R_MID or R_GRID)
         text(gx - 8 * ux, ly, 13 * u, string.format("%+d%%", math.floor((lv - 1) * 100 + 0.5)), GREY, RenderText.ALIGN_RIGHT)
     end
-    text(gx, gy - 14 * u, 13 * u, "6 days ago", GREY)
+    text(gx, gy - 14 * u, 13 * u, string.lower(RMF.getGraphSpanText()) .. " ago", GREY)   -- same span as MARKET (PAGE-052)
     text(gx + gw, gy - 14 * u, 13 * u, "now", GREY, RenderText.ALIGN_RIGHT)
 
     local lx = gx + gw + 24 * ux

@@ -75,12 +75,15 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
   buyer at a limit reaches the graph's edge (1.4.0.4; before, always -15 % to +15 %).
 
 ## HISTORY tab
-- **PAGE-050** One big graph with a line per buyer (up to 8, in the MARKET order, each in its own color), "6 days
-  ago" on the left and "now" on the right; beside it each buyer's name and current change, and "+ <n> more" for
+- **PAGE-050** One big graph with a line per buyer (up to 8, in the MARKET order, each in its own color), the
+  span's "... ago" label (PAGE-052) on the left and "now" on the right; beside it each buyer's name and current change, and "+ <n> more" for
   the buyers past 8.
 - **PAGE-051** The HISTORY graph spans -R to +R (R as in PAGE-046) plus a fifteenth of R for room; its axis has a
   line and a label (`+10%`) every 5 %, or every 10, 25, 50 or 100 % when that keeps it to 3 a side, only within
   the price limits. With the shipped limits that is -15% to +15% in 5 % steps (1.4.0.4; before, always that).
+- **PAGE-052** The HISTORY graph's left label names the same span as the MARKET tab's heading (PAGE-043), in
+  lower case with "ago": "6 months ago" at 1 day per month, "1.5 months ago" at 4, "1 month ago" at 6, and "6 days
+  ago" without a days-per-month value (1.4.0.5; before, always "6 days ago" while MARKET said months).
 
 ## Graph history
 - **PAGE-060** Every machine records, once per in-game hour, the factor of every buyer and fill type that has a

@@ -1,7 +1,8 @@
 -- Reactive Markets (PropaineX)
 -- Selling at a buyer lowers that buyer's price a little and raises every rival buyer's price a little.
 -- Each buyer keeps a hidden factor ("hunger") per fill type; price = game price x factor.
--- Factors drift back to 1.00 every in-game hour. Stage 1: single player / server only.
+-- Factors drift back toward 1.00 every in-game hour (about 95 % back after the recovery days).
+-- The server works the factors out and sends them to every player (ReactiveMarketsSyncEvent).
 
 ReactiveMarkets = {}
 local RM = ReactiveMarkets
@@ -898,6 +899,8 @@ function RM:consoleReset()
     RM.hunger = {}
     RM.volume = {}
     RM.dirty = {}
+    RM.unloads = {}   -- a load still waiting to finish would give its rivals a random climb after the reset (CMD-007)
+    RM.saleLog = {}
     if g_server ~= nil then
         g_server:broadcastEvent(ReactiveMarketsSyncEvent.new({}, true))   -- clients clear too
     end

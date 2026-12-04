@@ -14,3 +14,6 @@ Two console commands for checking and resetting the market: `rmShow` and `rmRese
   complete table so every client is reset too, and answers `All buyer factors reset to 1.00 and allowances
   refilled`.
 - **CMD-006** `rmReset` on a client answers `rmReset only works on the server / host` and changes nothing.
+- **CMD-007** `rmReset` on the server or host also drops the loads still waiting to be finished (MKT-040), so no
+  random climb lands on the reset prices a few seconds later, and the debug sale lines still waiting to be
+  written (MKT-060) (1.4.0.5; before, a load sold just before the reset still gave its rivals a random climb).

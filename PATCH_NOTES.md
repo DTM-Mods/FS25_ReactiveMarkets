@@ -1,5 +1,10 @@
 # Reactive Markets - patch notes
 
+## 1.4.0.5
+
+- Fixed: `rmReset` left a load sold just before the reset waiting for its random price climb, so a few seconds later the rival buyers' prices rose again. The reset now cancels it.
+- Fixed: the HISTORY tab's graph said "6 days ago" while the MARKET tab showed the same span in months. Both now use months (by the savegame's days per month), e.g. "6 months ago" at 1 day per month.
+
 ## 1.4.0.4
 
 - Fixed: the shipped settings had the debug log on, so the log got a line for every sale and every random price climb. It is off now. A settings copy made by an earlier version keeps its value: set `<debug enabled="false"/>` in modSettings/FS25_ReactiveMarkets.xml (on a server: the server's copy), or delete that file to get the new default.

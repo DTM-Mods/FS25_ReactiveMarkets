@@ -582,7 +582,7 @@ def history_tab():
     game = page(TEN + "\nReactiveMarkets.setHunger(A, FT.WHEAT, 1.012)")
     game.run("F:onClickTabHistory()")
     texts = draw(game)
-    for label in ("+15%", "+10%", "+5%", "+0%", "-5%", "-10%", "-15%", "6 days ago", "now"):
+    for label in ("+15%", "+10%", "+5%", "+0%", "-5%", "-10%", "-15%", "6 months ago", "now"):
         check(label in texts, f"PAGE-050 the axis and time labels: {label}")
     names = [r.name for r in game.ev("F:getRows(FT.WHEAT)").values()]
     legend = [t for t in texts if t in names]
@@ -592,6 +592,20 @@ def history_tab():
     check("+ 4 more" in texts, "PAGE-050 + <n> more for the buyers past 8")
     check("+1.2%" in texts, "PAGE-050 each buyer's current change")
     check(not any(t.startswith("BUYER") or t.startswith("ALLOWANCE") for t in texts), "PAGE-050 no MARKET table on HISTORY")
+
+
+@test
+def history_span_label():
+    game = page(TEN)
+    game.run("F:onClickTabHistory()")
+    for per_month, label in ((1, "6 months ago"), (4, "1.5 months ago"), (6, "1 month ago"), (None, "6 days ago")):
+        game.run(f"g_currentMission.environment.daysPerPeriod = {'nil' if per_month is None else per_month}")
+        texts = draw(game)
+        check(label in texts, f"PAGE-052 {per_month} days per month: the left label is {label!r}")
+        others = [t for t in texts if t.endswith(" ago") and t != label]
+        check(others == [], f"PAGE-052 and no other span label: {others}")
+    game.run("g_currentMission.environment.daysPerPeriod = 1; F:onClickTabMarket()")
+    check("6 MONTHS" in draw(game), "PAGE-052 the same span as the MARKET heading")
 
 
 @test

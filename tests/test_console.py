@@ -85,3 +85,21 @@ def reset_on_a_client():
     game.run("ReactiveMarkets.hunger[A] = {[FT.WHEAT] = 0.9}")
     check(game.ev("runConsole('rmReset')") == "rmReset only works on the server / host", "CMD-006 a client is told no")
     check(game.hunger("A", "WHEAT") == 0.9 and game.ev("#broadcasts") == 0, "CMD-006 and nothing changes")
+
+
+@test
+def reset_drops_pending_loads():
+    game = game_with_stations()
+    game.run("ReactiveMarkets.settings.debug = true; math.random = function() return 0.5 end; g_time = 10000")
+    game.sell("A", "WHEAT", 300000)   # past the 200,000 l allowance: the load waits 3 s for its random climb
+    check(game.ev("next(ReactiveMarkets.unloads)") is not None and game.ev("next(ReactiveMarkets.saleLog)") is not None,
+          "a load past the allowance is waiting to be finished")
+    game.ev("runConsole('rmReset')")
+    check(game.ev("next(ReactiveMarkets.unloads)") is None, "CMD-007 the load waiting to be finished is dropped")
+    check(game.ev("next(ReactiveMarkets.saleLog)") is None, "CMD-007 the debug sale line waiting to be written is dropped")
+    before = len(game.logs())
+    game.run("g_time = 20000; ReactiveMarkets:update(16)")
+    check(game.ev("next(ReactiveMarkets.hunger)") is None,
+          f"CMD-007 no random climb lands on the reset prices: {game.hunger('C', 'WHEAT')}")
+    check(not any("random climb" in l or "] sold " in l for l in printed(game, before)),
+          "CMD-007 and nothing about the old load is logged")
