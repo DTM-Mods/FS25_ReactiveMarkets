@@ -12,7 +12,8 @@ RM.SAVE_FILE = "reactiveMarkets.xml"
 RM.IGNORED_MODS = { FS25_PalletDepot = true }   -- placeables from these mods are not markets
 RM.LOG_PREFIX = "[ReactiveMarkets] "
 
-RM.settings = {
+-- built-in values; settings.xml / the modSettings copy is read on top of them
+RM.DEFAULT_SETTINGS = {
     minHunger = 0.85,
     maxHunger = 1.15,
     sellerStep = 0.04,
@@ -21,9 +22,23 @@ RM.settings = {
     allowanceLiters = 200000,
     recoveryDays = 6,
     debug = false,
+}
+
+RM.settings = {
     batchByFillType = {},   -- [fillTypeIndex] = liters
     disabled = {},          -- [fillTypeIndex] = true
 }
+
+-- puts the built-in values back (on leaving a savegame, so the next one doesn't start from this one's numbers)
+function RM.resetSettings()
+    local s = RM.settings
+    for name, value in pairs(RM.DEFAULT_SETTINGS) do
+        s[name] = value
+    end
+    s.batchByFillType = {}
+    s.disabled = {}
+end
+RM.resetSettings()
 
 RM.hunger = {}          -- [station] = { [fillTypeIndex] = factor }
 RM.volume = {}          -- [station] = { [fillTypeIndex] = liters taken lately (drains like hunger) }
@@ -172,9 +187,27 @@ function RM.loadSettings()
     elseif RM.readSettingsFile(defaultPath) then
         log("settings loaded from mod defaults")
     end
+    RM.logSettings()
+end
+
+function RM.logSettings()
     local s = RM.settings
     log("limits %.2f-%.2f, steps seller %.2f rival %.2f per %d l, allowance %d l, recovery %.1f days, debug %s",
         s.minHunger, s.maxHunger, s.sellerStep, s.rivalStep, s.batchLiters, s.allowanceLiters, s.recoveryDays, tostring(s.debug))
+end
+
+-- client: the server's settings (ReactiveMarketsSettingsEvent) replace the ones from this machine's own file,
+-- so the ESC page shows the numbers the server's market runs on
+function RM.applyServerSettings(values, debug)
+    local s = RM.settings
+    for name, _ in pairs(RM.DEFAULT_SETTINGS) do
+        if type(values[name]) == "number" then
+            s[name] = values[name]
+        end
+    end
+    s.debug = debug == true
+    log("settings received from the server")
+    RM.logSettings()
 end
 
 -------------------------------------------------------------------------------
@@ -247,9 +280,28 @@ function RM.getStationName(station)
     return "?"
 end
 
--- stable key for saving: owning placeable's uniqueId (+ index if one placeable has several stations)
+-- what puts the stations of one placeable into a fixed order: root node position (cm), name, fill type names.
+-- The game's own lists come in pairs() order, which can change from one load to the next.
+local function stationSortKey(station)
+    local pos = ""
+    if station.rootNode ~= nil and getWorldTranslation ~= nil then
+        local x, y, z = getWorldTranslation(station.rootNode)
+        if x ~= nil then
+            pos = string.format("%012.0f %012.0f %012.0f", (x + 1e7) * 100, (z + 1e7) * 100, (y + 1e7) * 100)
+        end
+    end
+    local names = {}
+    for ft, _ in pairs(station.acceptedFillTypes or {}) do
+        table.insert(names, g_fillTypeManager:getFillTypeNameByIndex(ft) or tostring(ft))
+    end
+    table.sort(names)
+    return { pos, RM.getStationName(station), table.concat(names, ",") }
+end
+
+-- stable key for saving: owning placeable's uniqueId (+ #2, #3 ... if one placeable has several stations)
 function RM.buildStationKeys()
     local keys, byKey = {}, {}
+    local list = {}
     for _, station in ipairs(RM.getStations()) do
         local p = station.owningPlaceable
         local base = nil
@@ -259,6 +311,20 @@ function RM.buildStationKeys()
         if base == nil then
             base = "name_" .. RM.getStationName(station)
         end
+        base = tostring(base)
+        local sortKey = stationSortKey(station)
+        table.insert(list, { station = station, base = base, sort = { base, sortKey[1], sortKey[2], sortKey[3] } })
+    end
+    table.sort(list, function(a, b)
+        for i = 1, 4 do
+            if a.sort[i] ~= b.sort[i] then
+                return a.sort[i] < b.sort[i]
+            end
+        end
+        return false
+    end)
+    for _, item in ipairs(list) do
+        local station, base = item.station, item.base
         local key, n = base, 1
         while byKey[key] ~= nil do
             n = n + 1
@@ -365,6 +431,10 @@ function RM.sendInitialClientState(mission, connection, user, farm)
             end
         end
         connection:sendEvent(ReactiveMarketsSyncEvent.new(RM.collectEntries(all), true))
+        -- and the server's settings, so the player's ESC page shows the numbers the market runs on
+        if ReactiveMarketsSettingsEvent ~= nil then
+            connection:sendEvent(ReactiveMarketsSettingsEvent.new(RM.settings))
+        end
     end
 end
 
@@ -758,6 +828,11 @@ function RM:deleteMap()
     RM.unloads = {}
     RM.known = {}
     RM.loaded = false
+    RM.resetSettings()
+    -- the next savegame gets its own ESC page (its menu may be a new one)
+    if ReactiveMarketsFrame ~= nil and ReactiveMarketsFrame.unregister ~= nil then
+        ReactiveMarketsFrame.unregister()
+    end
 end
 
 function RM:update(dt)

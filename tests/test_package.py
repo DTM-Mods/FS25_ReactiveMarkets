@@ -12,7 +12,7 @@ def moddesc_basics():
     check(MODDESC.findtext("iconFilename") == "icon_ReactiveMarkets.dds", "PKG-001 the icon")
     check(MODDESC.find("multiplayer").get("supported") == "true", "PKG-001 multiplayer is supported")
     files = [f.get("filename") for f in MODDESC.find("extraSourceFiles")]
-    check(files == SCRIPTS, f"PKG-001 the three scripts, the sync event first: {files}")
+    check(files == SCRIPTS, f"PKG-001 the four scripts, the two events first: {files}")
 
 
 @test
@@ -55,7 +55,7 @@ def hooks_are_set_and_keep_the_game_running():
     check(game.ev("savedCareers") == 1 and game.files.exists("/savegame1/reactiveMarkets.xml"),
           "PKG-010 the career save is hooked and the game's own save still runs")
     game.run("conn = newConnection(false); FSBaseMission.sendInitialClientState(g_currentMission, conn, {}, 1)")
-    check(game.ev("joinedClients") == 1 and game.ev("#conn.sent") == 1,
+    check(game.ev("joinedClients") == 1 and game.ev("#conn.sent") == 2,
           "PKG-010 a joining player is hooked and the game's own join still runs")
     game.run("Mission00.loadMission00Finished(g_currentMission)")
     check(game.ev("missionsFinished") == 1, "PKG-010 the end of mission loading is hooked and still runs")

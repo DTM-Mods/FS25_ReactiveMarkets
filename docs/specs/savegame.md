@@ -8,6 +8,11 @@ folder, written by the server whenever the game saves and read back once when th
   `factor` and `volume` (liters taken lately, 0 when none).
 - **SAVE-002** A buyer's key is the unique id of the placeable it belongs to; a second, third ... station of the
   same placeable gets `#2`, `#3` ...; a station without a placeable is keyed `name_<station name>`.
+- **SAVE-005** The stations of one placeable get their keys in a fixed order, whatever order the game lists them
+  in: by the position of the station's root node (x, then z, then y, to the centimeter), then by name, then by the
+  names of the fill types it takes. So `#2` is the same station after every reload. The keys keep their form, so
+  older savegames still load; a placeable with several stations may swap their factors one last time on the
+  first load with 1.4.0.4.
 - **SAVE-003** Clients write no file.
 - **SAVE-004** With debug on, saving logs `saved <n> factors`.
 

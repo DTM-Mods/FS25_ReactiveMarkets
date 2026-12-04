@@ -23,11 +23,11 @@ def entry_map(game, event):
     return {tuple(k.split("/")): (v[1], v[2]) for k, v in t.items()}
 
 
-def transfer(server, event_expr, client, connection_is_server=True, stream=7):
+def transfer(server, event_expr, client, connection_is_server=True, stream=7, event_class="ReactiveMarketsSyncEvent"):
     """Writes the server's event to a stream and lets the client read it."""
     harness.STREAMS.pop(stream, None)
     server.run(f"{event_expr}:writeStream({stream}, nil)")
-    client.run(f"local e = ReactiveMarketsSyncEvent.emptyNew(); e:readStream({stream}, newConnection({'true' if connection_is_server else 'false'}))")
+    client.run(f"local e = {event_class}.emptyNew(); e:readStream({stream}, newConnection({'true' if connection_is_server else 'false'}))")
 
 
 @test
@@ -56,8 +56,8 @@ def a_joining_player_gets_the_whole_table():
     server.sell("A", "WHEAT", 230000)
     server.run("ReactiveMarkets.volume[C] = {[FT.BARLEY] = 4000}; conn = newConnection(false);"
                "FSBaseMission.sendInitialClientState(g_currentMission, conn, {}, 1)")
-    check(server.ev("#conn.sent") == 1 and server.ev("conn.sent[1].full") is True,
-          "MP-002 a joining player gets one event marked complete")
+    check(server.ev("conn.sent[1].eventName") == "ReactiveMarketsSyncEvent"
+          and server.ev("conn.sent[1].full") is True, "MP-002 a joining player first gets the table, marked complete")
     got = entry_map(server, "conn.sent[1]")
     check(set(got) == {("Grain Elevator", "WHEAT"), ("Mill", "WHEAT"), ("Farmers Market", "WHEAT"),
                        ("Farmers Market", "BARLEY")}, f"MP-002 every factor and amount is in it: {sorted(got)}")
@@ -165,3 +165,68 @@ def client_prices_match_the_server():
                    server.ev(f"{st}:getEffectiveFillTypePrice(FT.WHEAT)"), 1e-6),
               f"MP-022 the client's price at {st} is the server's")
     check(client.ev("A:getEffectiveFillTypePrice(FT.WHEAT)") < 0.5, "MP-022 the client's price includes the factor")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The server's settings (1.4.0.4)
+# ---------------------------------------------------------------------------------------------------------------
+
+SERVER_SETTINGS = ("ReactiveMarkets.settings.minHunger = 0.7; ReactiveMarkets.settings.maxHunger = 1.3;"
+                   "ReactiveMarkets.settings.sellerStep = 0.05; ReactiveMarkets.settings.rivalStep = 0.03;"
+                   "ReactiveMarkets.settings.batchLiters = 25000; ReactiveMarkets.settings.allowanceLiters = 120000;"
+                   "ReactiveMarkets.settings.recoveryDays = 4; ReactiveMarkets.settings.debug = true;"
+                   "ReactiveMarkets.settings.batchByFillType[FT.WHEAT] = 5000")
+
+
+@test
+def a_joining_player_gets_the_servers_settings():
+    server = machine(True)
+    server.run(SERVER_SETTINGS + "; conn = newConnection(false); FSBaseMission.sendInitialClientState(g_currentMission, conn, {}, 1)")
+    check(server.ev("#conn.sent") == 2, "MP-005 a joining player gets two events: the table and the settings")
+    check(server.ev("conn.sent[2].eventName") == "ReactiveMarketsSettingsEvent",
+          "MP-005 the settings come after the table")
+    check(server.ev("conn.sent[2].values.allowanceLiters") == 120000 and server.ev("conn.sent[2].values.maxHunger") == 1.3
+          and server.ev("conn.sent[2].debug") is True, "MP-005 with the server's numbers and debug")
+    check(server.ev("conn.sent[2].values.batchByFillType") is None, "MP-005 the fill type entries are not sent")
+    quiet = machine(True)
+    quiet.run("conn = newConnection(false); ReactiveMarkets.sendInitialClientState(g_currentMission, conn)")
+    check(quiet.ev("conn.sent[2].debug") is False, "MP-005 debug off is sent as off")
+    client = machine(False)
+    client.run("conn = newConnection(true); ReactiveMarkets.sendInitialClientState(g_currentMission, conn)")
+    check(client.ev("#conn.sent") == 0, "MP-005 only the server sends")
+
+
+@test
+def settings_stream_format():
+    server = machine(True)
+    server.run(SERVER_SETTINGS + "; sev = ReactiveMarketsSettingsEvent.new(ReactiveMarkets.settings)")
+    harness.STREAMS.pop(5, None)
+    server.run("sev:writeStream(5, nil)")
+    items = harness.STREAMS[5]
+    check([i[0] for i in items] == ["float32"] * 7 + ["bool"], f"MP-013 seven float32 then a bool: {items}")
+    values = [i[1] for i in items]
+    expected = [0.7, 1.3, 0.05, 0.03, 25000, 120000, 4]
+    check(all(near(a, b, 1e-6) for a, b in zip(values[:7], expected)) and values[7] is True,
+          f"MP-013 min, max, seller, rival, batch, allowance, recovery days, debug in that order: {values}")
+
+
+@test
+def client_uses_the_servers_settings():
+    server = machine(True)
+    server.run(SERVER_SETTINGS + "; sev = ReactiveMarketsSettingsEvent.new(ReactiveMarkets.settings)")
+    client = machine(False)
+    check(client.rm.settings.allowanceLiters == 200000, "the client first has its own file's numbers")
+    transfer(server, "sev", client, connection_is_server=False, event_class="ReactiveMarketsSettingsEvent")
+    check(client.rm.settings.allowanceLiters == 200000, "MP-013 settings from another client are ignored")
+    transfer(server, "sev", client, event_class="ReactiveMarketsSettingsEvent")
+    s = client.rm.settings
+    got = (s.minHunger, s.maxHunger, s.sellerStep, s.rivalStep, s.batchLiters, s.allowanceLiters, s.recoveryDays)
+    check(all(near(a, b, 1e-6) for a, b in zip(got, (0.7, 1.3, 0.05, 0.03, 25000, 120000, 4))) and s.debug is True,
+          f"MP-023 the client runs on the server's settings: {got}")
+    check(client.logged("[ReactiveMarkets] settings received from the server") is not None,
+          "MP-023 the log says the settings came from the server")
+    lines = [l for l in client.logs() if l.startswith("[ReactiveMarkets] limits ")]
+    check(len(lines) == 2 and lines[-1].startswith("[ReactiveMarkets] limits 0.70-1.30, steps seller 0.05 rival 0.03 per 25000 l, "
+                                                    "allowance 120000 l, recovery 4.0 days, debug true"),
+          f"MP-023 and lists them like SET-004: {lines}")
+    check(not harness.STREAMS[7], "MP-013 the whole settings event was read")

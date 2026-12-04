@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <modDesc descVersion="116">
     <author>PropaineX</author>
-    <version>1.4.0.3</version>
+    <version>1.4.0.4</version>
     <title>
         <en>Reactive Markets</en>
     </title>
@@ -25,6 +25,13 @@ Console: rmShow [fillType] lists each buyer's current factor, rmReset clears all
 Multiplayer: the server works out the prices and sends them to every player.
 
 Do not use together with other mods that change selling prices: Market Dynamics, Dynamic Market, Volatile Economy, Supply And Demand. They change the same prices and the results will clash.
+
+Changelog 1.4.0.4:
+- Debug log off in the shipped settings (a server log no longer gets a line per sale)
+- Multiplayer: the ESC page shows the server's settings, not the player's own file
+- ESC page: graphs follow the price limits from the settings
+- ESC page: shows up again in a second savegame loaded in the same session
+- Savegame: buyers that share one building keep their own prices after a reload
 
 Changelog 1.4.0.3:
 - ESC page: buyer names are no longer cut to one letter on ultrawide screens (21:9, 32:9)
@@ -52,6 +59,13 @@ Mehrspieler: Der Server berechnet die Preise und schickt sie an alle Spieler.
 
 Nicht zusammen mit anderen Mods verwenden, die Verkaufspreise ändern: Market Dynamics, Dynamic Market, Volatile Economy, Supply And Demand. Sie ändern dieselben Preise, und die Ergebnisse vertragen sich nicht.
 
+Changelog 1.4.0.4:
+- Debug-Log in den mitgelieferten Einstellungen aus (das Server-Log bekommt keine Zeile pro Verkauf mehr)
+- Mehrspieler: Die ESC-Seite zeigt die Einstellungen des Servers, nicht die eigene Datei des Spielers
+- ESC-Seite: Die Grafiken folgen den Preisgrenzen aus den Einstellungen
+- ESC-Seite: erscheint auch in einem zweiten Spielstand, der in derselben Sitzung geladen wird
+- Spielstand: Händler, die sich ein Gebäude teilen, behalten nach dem Laden ihre eigenen Preise
+
 Changelog 1.4.0.3:
 - ESC-Seite: Händlernamen werden auf Ultrawide-Bildschirmen (21:9, 32:9) nicht mehr auf einen Buchstaben gekürzt
 
@@ -63,6 +77,7 @@ Changelog 1.4.0.2:
     <multiplayer supported="true"/>
     <extraSourceFiles>
         <sourceFile filename="scripts/ReactiveMarketsSyncEvent.lua"/>
+        <sourceFile filename="scripts/ReactiveMarketsSettingsEvent.lua"/>
         <sourceFile filename="scripts/ReactiveMarkets.lua"/>
         <sourceFile filename="scripts/ReactiveMarketsFrame.lua"/>
     </extraSourceFiles>

@@ -12,7 +12,7 @@ struck through and stays (`~~**MKT-012**~~ Retired in 1.5.0.0, replaced by MKT-0
 | [market.md](market.md) | Price reaction: buyers, allowance, steps, limits, random climb, recovery, debug log | `MKT-` |
 | [settings.md](settings.md) | The settings file in modSettings, its values, defaults and limits | `SET-` |
 | [savegame.md](savegame.md) | What is saved with the savegame and read back | `SAVE-` |
-| [multiplayer.md](multiplayer.md) | Server to client sync of the factors | `MP-` |
+| [multiplayer.md](multiplayer.md) | Server to client sync of the factors and the settings | `MP-` |
 | [console.md](console.md) | The console commands `rmShow` and `rmReset` | `CMD-` |
 | [page.md](page.md) | The Reactive Markets page in the ESC menu | `PAGE-` |
 | [stock.md](stock.md) | What counts as the farm's stock on the page | `STOCK-` |

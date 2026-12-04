@@ -1,6 +1,6 @@
 """A small stand-in for Farming Simulator 25, enough to run the mod's real scripts offline.
 
-The three shipped scripts (scripts/*.lua, in the modDesc order) are loaded unchanged into Lua 5.1 (the lupa package)
+The four shipped scripts (scripts/*.lua, in the modDesc order) are loaded unchanged into Lua 5.1 (the lupa package)
 on top of stubs for the engine globals they touch: selling stations, the mission, XML files, network streams,
 text and rectangle drawing. Files the scripts read or write (modSettings, the savegame) live in memory; only the
 mod's own files (settings.xml) are read from the repository.
@@ -20,7 +20,8 @@ except ImportError:  # pragma: no cover - older lupa with one embedded Lua
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD_DIR = ROOT.as_posix() + "/"
-SCRIPTS = ["scripts/ReactiveMarketsSyncEvent.lua", "scripts/ReactiveMarkets.lua", "scripts/ReactiveMarketsFrame.lua"]
+SCRIPTS = ["scripts/ReactiveMarketsSyncEvent.lua", "scripts/ReactiveMarketsSettingsEvent.lua", "scripts/ReactiveMarkets.lua",
+           "scripts/ReactiveMarketsFrame.lua"]
 SETTINGS_PATH = "/modSettings/FS25_ReactiveMarkets.xml"
 SAVEGAME_DIR = "/savegame1"
 

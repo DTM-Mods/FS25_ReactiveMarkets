@@ -18,7 +18,7 @@
     <steps seller="0.04" rival="0.02" batchLiters="30000"/>
     <allowance liters="200000"/>
     <recovery days="6"/>
-    <debug enabled="true"/>
+    <debug enabled="false"/>
     <fillTypes>
         <fillType name="MILK" batchLiters="20000"/>
     </fillTypes>

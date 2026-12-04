@@ -558,11 +558,19 @@ def market_colors_and_graphs():
     check(near(min(up), 0, 1e-9), f"PAGE-046 a factor of 1.00 is on the middle line: {min(up)}")
     check(near(max(up), 0.075 / 0.15 * 18 * U, 1e-9), f"PAGE-046 +7.5 % is halfway up to +15 %: {max(up) / U} u")
     check(near(min(down), -0.05 / 0.15 * 18 * U, 1e-9), f"PAGE-046 -5 % is a third of the way down to -15 %: {min(down) / U} u")
-    # the Bakery at 1.30 (0.39 / l) moves to the third row, above the Farmers Market
+    # max limit 1.30: the graphs span -30 % to +30 %; the Bakery at 1.30 (0.39 / l) moves to the third row
     game.run("ReactiveMarkets.settings.maxHunger = 1.3; ReactiveMarkets.setHunger(D, FT.WHEAT, 1.3)")
     draw(game)
-    up = dots(lin(150, 215, 40), 3)
-    check(near(max(up), 18 * U, 1e-9), f"PAGE-046 the graph spans +15 % whatever the limits: {max(up) / U} u")
+    up2, top3 = dots(lin(150, 215, 40), 2), dots(lin(150, 215, 40), 3)
+    check(near(max(up2), 0.075 / 0.30 * 18 * U, 1e-9), f"PAGE-046 with a +30 % limit, +7.5 % is a quarter of the way up: {max(up2) / U} u")
+    check(near(max(top3), 18 * U, 1e-9), f"PAGE-046 a buyer at the +30 % limit reaches the top: {max(top3) / U} u")
+    # min limit 0.50 (the larger distance): -50 % to +50 %; the Farmers Market at -5 % is a tenth of the way down
+    game.run("ReactiveMarkets.settings.minHunger = 0.5")
+    draw(game)
+    down4 = dots(lin(235, 85, 70), 4)
+    check(near(min(down4), -0.05 / 0.50 * 18 * U, 1e-9), f"PAGE-046 the lower limit sets the range when it is wider: {min(down4) / U} u")
+    game.run("ReactiveMarkets.settings.minHunger = 1.0; ReactiveMarkets.settings.maxHunger = 1.0")
+    check(near(game.ev("ReactiveMarketsFrame.getGraphRange()"), 0.01), "PAGE-046 the range is at least 1 %")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -634,13 +642,13 @@ def settings_tab():
     pairs = [("Free allowance per buyer and crop", "200,000 l"), ("Price limits", "-15%  to  +15%"),
              ("Step at the buyer you sell to", "4% of the gap per 30,000 l"),
              ("Step at every rival buyer", "2% of the gap per 30,000 l"),
-             ("Back to normal after", "about 6 in-game days"), ("Debug log", "on")]
+             ("Back to normal after", "about 6 in-game days"), ("Debug log", "off")]
     for label, value in pairs:
         check(label in texts and value in texts, f"PAGE-070 the SETTINGS tab shows {label}: {value}")
     check("These are read when a savegame loads, from modSettings/FS25_ReactiveMarkets.xml (on a server: the server's copy)."
           in texts, "PAGE-070 the note under the settings")
-    game.run("ReactiveMarkets.settings.debug = false")
-    check("off" in draw(game), "PAGE-070 Debug log off")
+    game.run("ReactiveMarkets.settings.debug = true")
+    check("on" in draw(game), "PAGE-070 Debug log on")
 
 
 @test
@@ -654,3 +662,85 @@ def settings_tab_has_no_list():
     game.run("F.listOffset = 0; F:mouseEvent(0.15, 0.5, true, false, Input.MOUSE_BUTTON_WHEEL_DOWN, false);"
              "F:mouseEvent(0.15, 0.5, true, false, Input.MOUSE_BUTTON_LEFT, false)")
     check(game.ev("F.listOffset") == 0 and game.ev("F.selectedFt") == selected, "PAGE-071 clicks and the wheel do nothing")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 1.4.0.4: the HISTORY axis follows the limits, a page per savegame, a client shows the server's settings
+# ---------------------------------------------------------------------------------------------------------------
+
+def axis_labels(game):
+    """The HISTORY axis labels drawn (whole percentages) with their heights, lowest first."""
+    import re
+    return [(t.str, t.y) for t in game.ev("texts").values() if re.fullmatch(r"[+-]\d+%", t.str)]
+
+
+@test
+def history_axis_follows_the_limits():
+    game = page()
+    game.run("F:onClickTabHistory()")
+    gh = 0.7 - 150 * U  # the HISTORY graph's height
+    for lo, hi, labels in ((0.85, 1.15, ["-15%", "-10%", "-5%", "+0%", "+5%", "+10%", "+15%"]),
+                           (0.85, 1.30, ["-10%", "+0%", "+10%", "+20%", "+30%"]),
+                           (0.50, 1.50, ["-50%", "-25%", "+0%", "+25%", "+50%"]),
+                           (0.95, 1.05, ["-5%", "+0%", "+5%"]),
+                           (0.40, 3.00, ["+0%", "+100%", "+200%"])):
+        game.run(f"ReactiveMarkets.settings.minHunger = {lo}; ReactiveMarkets.settings.maxHunger = {hi}")
+        draw(game)
+        got = axis_labels(game)
+        check([s for s, _ in got] == labels, f"PAGE-051 limits {lo} / {hi}: the axis labels {labels}: {got}")
+        zero = [y for s, y in got if s == "+0%"][0]
+        r = max(hi - 1, 1 - lo)
+        top = [y for s, y in got if s == labels[-1]][0]
+        level = int(labels[-1][1:-1]) / 100
+        check(near((top - zero) / (gh / 2), level / (r * 16 / 15), 1e-9),
+              f"PAGE-051 limits {lo} / {hi}: the graph spans the range plus a fifteenth: {(top - zero) / (gh / 2)}")
+    game.run("ReactiveMarkets.settings.minHunger = 0.85; ReactiveMarkets.settings.maxHunger = 1.15")
+    draw(game)
+    top = [y for s, y in axis_labels(game) if s == "+15%"][0]
+    zero = [y for s, y in axis_labels(game) if s == "+0%"][0]
+    check(near((top - zero) / (gh / 2), 15 / 16, 1e-9), "PAGE-051 with the shipped limits +15 % is 15/16 of the way up")
+
+
+@test
+def every_savegame_gets_the_page():
+    game = page()
+    draw(game)
+    check(game.ev("next(F.cropIcons)") is not None, "the page has made its crop icons")
+    game.run("ReactiveMarkets:deleteMap()")
+    check(game.ev("ReactiveMarketsFrame.instance") is None, "PAGE-005 leaving a savegame forgets the page")
+    check(game.ev("F.cropIcons") is None, "PAGE-005 and its crop icons (fill types can differ on the next map)")
+    # the second savegame of the session, with a new ESC menu
+    game.run("ReactiveMarkets:loadMap('map'); menu2 = newMenu(true); Mission00.loadMission00Finished(g_currentMission)")
+    check(game.ev("#menu2.registered") == 1 and game.ev("menu2.registered[1].frame == ReactiveMarketsFrame.instance")
+          and game.ev("ReactiveMarketsFrame.instance ~= F"), "PAGE-005 the second savegame's ESC menu gets the page")
+    check(game.ev("#menu2.tabsAdded") == 1 and game.ev("#menu.registered") == 1,
+          "PAGE-005 with its tab, and the old menu is left alone")
+    # a third savegame whose ESC menu the game kept: it holds the page already
+    game.run("F2 = ReactiveMarketsFrame.instance; ReactiveMarkets:deleteMap(); ReactiveMarkets:loadMap('map');"
+             "Mission00.loadMission00Finished(g_currentMission)")
+    check(game.ev("#menu2.registered") == 1 and game.ev("#menu2.pagingElement.elements") == 6,
+          "PAGE-005 an ESC menu that holds the page doesn't get a second one")
+    check(game.ev("ReactiveMarketsFrame.instance == F2"), "PAGE-005 the page it holds is used")
+
+
+@test
+def a_client_page_shows_the_servers_settings():
+    game = page(server=False)
+    game.run("ReactiveMarkets.applyServerSettings({minHunger = 0.7, maxHunger = 1.3, sellerStep = 0.05, rivalStep = 0.03,"
+             "batchLiters = 25000, allowanceLiters = 100000, recoveryDays = 4}, true)")
+    game.run("ReactiveMarkets.volume[B] = {[FT.WHEAT] = 50000}")
+    check(game.ev("rowNamed('Mill').allowanceLeft") == 50000 and game.ev("rowNamed('Grain Elevator').allowanceLeft") == 100000,
+          "MP-023 PAGE-042 the allowance left is the server's allowance minus the liters taken")
+    texts = draw(game)
+    tracks = {round(r.y, 9): r.w for r in rects_of(game, lin(80, 80, 80))}
+    fills = {round(r.y, 9): r.w for r in rects_of(game, lin(22, 175, 210))}
+    ratios = sorted(round(fills[y] / tracks[y], 6) for y in fills)
+    check(ratios == [0.5], f"MP-023 PAGE-042 the bar is full at the server's allowance: {ratios}")
+    check("Prices move when one buyer takes more than its free allowance (100,000 l)." in texts,
+          "MP-023 the MARKET footer names the server's allowance")
+    game.run("F:onClickTabSettings()")
+    texts = draw(game)
+    for value in ("100,000 l", "-30%  to  +30%", "5% of the gap per 25,000 l", "3% of the gap per 25,000 l",
+                  "about 4 in-game days", "on"):
+        check(value in texts, f"MP-023 PAGE-070 the SETTINGS tab shows the server's {value}")
+    check(near(game.ev("ReactiveMarketsFrame.getGraphRange()"), 0.3), "MP-023 PAGE-046 the graphs span the server's limits")

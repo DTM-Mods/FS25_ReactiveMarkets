@@ -13,6 +13,8 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
 - **PAGE-003** The page has the header REACTIVE MARKETS and the tabs MARKET, HISTORY and SETTINGS; it opens on
   MARKET, a click on a tab shows that tab, and the page opens again on the tab last shown.
 - **PAGE-004** The page header shows the mod's tab icon (`gui/rm_tabIcon.dds`, the whole 256 x 256 image).
+- **PAGE-005** Every savegame gets the page, also the second one loaded in the same session: leaving a savegame
+  forgets the page, and the next one adds it again unless its ESC menu already holds it (never twice) (1.4.0.4).
 
 ## Bottom bar
 - **PAGE-010** The bottom bar has Back, and on MARKET and HISTORY the button SHOW ALL CROPS (the game's
@@ -68,13 +70,17 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
   keep their size on every screen shape (1.4.0.3).
 - **PAGE-046** The best buyer's row is the game's highlight green with black text. On the other rows a price
   above normal (its price, its change and its graph) is green, one below normal red, and one at normal white with
-  a gray graph. A row's graph has a middle line at the normal price and spans -15 % to +15 % from bottom to top,
-  whatever limits the settings give.
+  a gray graph. A row's graph has a middle line at the normal price and spans -R to +R from bottom to top, where R
+  is the larger distance of the two price limits from 1.00 (at least 1 %; 15 % with the shipped limits), so a
+  buyer at a limit reaches the graph's edge (1.4.0.4; before, always -15 % to +15 %).
 
 ## HISTORY tab
-- **PAGE-050** One big graph with a line per buyer (up to 8, in the MARKET order, each in its own color), the
-  axis -15% to +15% in 5 % steps, "6 days ago" on the left and "now" on the right; beside it each buyer's name
-  and current change, and "+ <n> more" for the buyers past 8.
+- **PAGE-050** One big graph with a line per buyer (up to 8, in the MARKET order, each in its own color), "6 days
+  ago" on the left and "now" on the right; beside it each buyer's name and current change, and "+ <n> more" for
+  the buyers past 8.
+- **PAGE-051** The HISTORY graph spans -R to +R (R as in PAGE-046) plus a fifteenth of R for room; its axis has a
+  line and a label (`+10%`) every 5 %, or every 10, 25, 50 or 100 % when that keeps it to 3 a side, only within
+  the price limits. With the shipped limits that is -15% to +15% in 5 % steps (1.4.0.4; before, always that).
 
 ## Graph history
 - **PAGE-060** Every machine records, once per in-game hour, the factor of every buyer and fill type that has a
@@ -84,7 +90,8 @@ prices are shown in the game's money format, amounts as `<n> l` in the game's nu
 - **PAGE-062** The history is not saved: after loading or joining, the graphs start flat.
 
 ## SETTINGS tab
-- **PAGE-070** The SETTINGS tab shows the numbers this machine read, read-only: "Free allowance per buyer and
+- **PAGE-070** The SETTINGS tab shows the numbers the market runs on (on a client: the server's, MP-023),
+  read-only: "Free allowance per buyer and
   crop" (`200,000 l`), "Price limits" (`-15%  to  +15%`), "Step at the buyer you sell to" (`4% of the gap per
   30,000 l`), "Step at every rival buyer" (`2% of the gap per 30,000 l`), "Back to normal after" (`about 6 in-game
   days`) and "Debug log" (`on` / `off`), then "These are read when a savegame loads, from

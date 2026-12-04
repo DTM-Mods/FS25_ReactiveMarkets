@@ -21,6 +21,9 @@ savegame loads.
 - **SET-013** `recovery#days` is the time until a buyer is about 95 % back to normal (built-in 6, at least 0.1).
 - **SET-014** `debug#enabled` turns the debug log on or off (built-in off).
 - **SET-015** A value missing from the file keeps the built-in default.
+- **SET-016** Leaving a savegame puts the built-in values back (and drops the fill type entries), so the next
+  savegame reads its file on top of the built-in defaults, never on top of the last savegame's or a server's
+  numbers (1.4.0.4).
 
 ## Fill types
 - **SET-020** A `fillTypes/fillType` entry names a fill type: `batchLiters` above 0 gives it its own batch,
@@ -30,4 +33,5 @@ savegame loads.
 
 ## The shipped settings.xml
 - **SET-030** The mod's `settings.xml` has the built-in numbers (limits 0.85 / 1.15, steps 0.04 / 0.02 per
-  30,000 l, allowance 200,000 l, recovery 6 days), debug on, and MILK with a 20,000 l batch.
+  30,000 l, allowance 200,000 l, recovery 6 days), debug off like the built-in default (it was on up to 1.4.0.3;
+  a copy made then keeps its value, SET-001), and MILK with a 20,000 l batch.

@@ -130,12 +130,17 @@ local function isProductionPage(element)
 end
 
 function RMF.register()
-    if RMF.instance ~= nil or g_gui == nil then
+    if g_gui == nil then
         return
     end
     local inGameMenu = g_gui.screenControllers[InGameMenu]
     if inGameMenu == nil or inGameMenu.pagingElement == nil or inGameMenu.registerPage == nil or inGameMenu.addPageTab == nil then
         print("[ReactiveMarkets] the ESC menu can't take new pages, the Reactive Markets page is not added")
+        return
+    end
+    -- this ESC menu has the page already (the same savegame, or a menu the game kept from the last one): never twice
+    if inGameMenu[RMF.PAGE_NAME] ~= nil then
+        RMF.instance = inGameMenu[RMF.PAGE_NAME]
         return
     end
 
@@ -175,6 +180,21 @@ function RMF.register()
     RMF.instance = frame
     print(string.format("[ReactiveMarkets] ESC page added at position %d (%s)", position,
         found and "under Production Chains" or "Production Chains page not found, added at the end"))
+end
+
+-- leaving a savegame: forget the page, so the next savegame in this session adds it to its own ESC menu
+-- (before 1.4.0.4 the page was added once per session, and a second savegame could have none)
+function RMF.unregister()
+    local frame = RMF.instance
+    if frame ~= nil then
+        for _, icon in pairs(frame.cropIcons or {}) do
+            if icon.delete ~= nil then
+                icon:delete()
+            end
+        end
+        frame.cropIcons = nil   -- fill type indexes can differ on the next map
+    end
+    RMF.instance = nil
 end
 
 ----------------------------------------------------------------------------------------------------------------
@@ -464,6 +484,35 @@ local function pctText(factor)
     return string.format("%+.1f%%", pct), pct > 0 and UP or DOWN, pct > 0 and R_UP or R_DOWN
 end
 
+-- the graphs span the price limits: R = the larger distance of a limit from 1.00 (at least 1 %), the middle of a
+-- graph stays at the normal price (0.15 with the shipped limits; before 1.4.0.4 always 0.15)
+function RMF.getGraphRange()
+    local s = ReactiveMarkets.settings
+    return math.max(s.maxHunger - 1, 1 - s.minHunger, 0.01)
+end
+
+-- HISTORY axis: a line every 5 % (10, 25, 50 or 100 % for wider limits, at most 3 a side), only within the limits
+function RMF.getAxisLevels()
+    local s = ReactiveMarkets.settings
+    local range = RMF.getGraphRange()
+    local step = 1.0
+    for _, candidate in ipairs({0.05, 0.10, 0.25, 0.50, 1.00}) do
+        if range / candidate <= 3 + 1e-6 then
+            step = candidate
+            break
+        end
+    end
+    local levels = {}
+    local n = math.floor(range / step + 1e-6)
+    for k = -n, n do
+        local lv = 1 + k * step
+        if lv >= s.minHunger - 1e-6 and lv <= s.maxHunger + 1e-6 then
+            table.insert(levels, lv)
+        end
+    end
+    return levels
+end
+
 -- a line graph made of small squares; values are factors, the middle of the box is 1.00
 local function graph(x, y, w, h, values, c, range, dot)
     local n = #values
@@ -707,6 +756,7 @@ function RMF:drawMarket(x, top, w, u, rows)
 
     local rowH = 48 * u
     local allowance = math.max(ReactiveMarkets.settings.allowanceLiters, 1)
+    local graphRange = RMF.getGraphRange()
     local shown = math.min(#rows, RMF.MAX_ROWS)
     for i = 1, shown do
         local r = rows[i]
@@ -729,10 +779,10 @@ function RMF:drawMarket(x, top, w, u, rows)
         end
         text(cBar + barW + 8 * ux, cy, 15 * u, liters(r.allowanceLeft), best and DARK or GREY)
 
-        -- 6-day graph, center line = normal price, top / bottom = -15 % / +15 % (the default limits, not the settings)
+        -- 6-day graph, center line = normal price, top / bottom = +R / -R from the price limits (RMF.getGraphRange)
         local gw, gh = w * 0.14, rowH - 12 * u
         rect(cGraph, cy, gw, 1 * u, best and R_TRACK_ON_GREEN or R_MID)
-        graph(cGraph, cy - gh / 2, gw, gh, r.history, best and R_DARK or (lineColor or R_MID), 0.15, 2.5 * u)
+        graph(cGraph, cy - gh / 2, gw, gh, r.history, best and R_DARK or (lineColor or R_MID), graphRange, 2.5 * u)
     end
     local footY = top - 20 * u - shown * rowH - 26 * u
     text(cName, footY, 13 * u, string.format("Prices move when one buyer takes more than its free allowance (%s).",
@@ -768,10 +818,10 @@ function RMF:drawHistory(x, top, w, h, u, rows)
     local gh = h - 50 * u
     local gy = top - 10 * u - gh
     rect(gx, gy, gw, gh, R_ROW1)
-    local range = 0.16
-    for _, lv in ipairs({0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15}) do
+    local range = RMF.getGraphRange() * 16 / 15   -- a little room above and below the limits (0.16 at +/-15 %)
+    for _, lv in ipairs(RMF.getAxisLevels()) do
         local ly = gy + gh / 2 + (lv - 1) / range * gh / 2
-        rect(gx, ly, gw, 1 * u, lv == 1 and R_MID or R_GRID)
+        rect(gx, ly, gw, 1 * u, math.abs(lv - 1) < 1e-6 and R_MID or R_GRID)
         text(gx - 8 * ux, ly, 13 * u, string.format("%+d%%", math.floor((lv - 1) * 100 + 0.5)), GREY, RenderText.ALIGN_RIGHT)
     end
     text(gx, gy - 14 * u, 13 * u, "6 days ago", GREY)

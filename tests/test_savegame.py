@@ -164,3 +164,52 @@ def leaving_clears_everything():
     game.load_map()
     game.start()
     check(near(game.hunger("B", "WHEAT"), 1.05), "SAVE-020 the next savegame's file is read")
+
+
+def station_key_map(game):
+    return game.ev("(function() local k = ReactiveMarkets.buildStationKeys() local t = {} "
+                   "for s, key in pairs(k) do t[s.name] = key end return t end)()")
+
+
+@test
+def station_keys_keep_their_order():
+    # the same placeable's stations, listed by the game in the other order: the keys don't change
+    game = new_game()
+    game.run('P1 = newPlaceable("map.sellPoint1")'
+             '; A2 = newStation("Grain Elevator Annex", {[FT.WHEAT] = 0.5}, {placeable = P1})'
+             '; A = newStation("Grain Elevator", {[FT.WHEAT] = 0.5, [FT.BARLEY] = 0.4}, {placeable = P1})')
+    keys = station_key_map(game)
+    check(keys["Grain Elevator"] == "map.sellPoint1" and keys["Grain Elevator Annex"] == "map.sellPoint1#2",
+          f"SAVE-005 listed the other way round, each station keeps its key (by name): {dict(keys)}")
+    # the root node's position comes first: x, then z, then y (to the centimeter)
+    game.run("positions = {}; function getWorldTranslation(node) local p = positions[node] return p[1], p[2], p[3] end"
+             "; A.rootNode, A2.rootNode = 101, 102")
+    for a, a2, first in (("{50, 0, 0}", "{10, 0, 0}", "Grain Elevator Annex"),
+                         ("{-20, 0, 5}", "{-10, 0, 5}", "Grain Elevator"),
+                         ("{5, 0, 1}", "{1, 0, 9}", "Grain Elevator Annex"),  # x before z
+                         ("{5, 9, 1}", "{5, 1, 2}", "Grain Elevator"),  # z before y
+                         ("{10, 0, 9}", "{10, 0, 3}", "Grain Elevator Annex"),
+                         ("{10, 7, 3}", "{10, 2, 3}", "Grain Elevator Annex"),
+                         ("{10, 2, 3.001}", "{10, 2, 3}", "Grain Elevator")):  # under a cm apart: by name
+        game.run(f"positions[101] = {a}; positions[102] = {a2}")
+        keys = station_key_map(game)
+        check(keys[first] == "map.sellPoint1", f"SAVE-005 positions {a} / {a2}: {first} comes first: {dict(keys)}")
+    # same position and name: the fill types decide
+    game.run('positions[101] = {1, 1, 1}; positions[102] = {1, 1, 1}; A.name = "Same"; A2.name = "Same"')
+    keys = game.ev("(function() local k = ReactiveMarkets.buildStationKeys() return {k[A], k[A2]} end)()")
+    check((keys[1], keys[2]) == ("map.sellPoint1", "map.sellPoint1#2"),
+          f"SAVE-005 at the same place with the same name, BARLEY,WHEAT before WHEAT: {list(keys.values())}")
+
+
+@test
+def older_keys_still_load():
+    files = Files()
+    files.write(SAVE_PATH, '<reactiveMarkets><entry station="map.sellPoint1" fillType="WHEAT" factor="0.9" volume="0"/>'
+                           '<entry station="map.sellPoint1#2" fillType="WHEAT" factor="1.1" volume="0"/></reactiveMarkets>')
+    game = new_game(files=files)
+    game.run('P1 = newPlaceable("map.sellPoint1")'
+             '; A2 = newStation("Grain Elevator Annex", {[FT.WHEAT] = 0.5}, {placeable = P1})'
+             '; A = newStation("Grain Elevator", {[FT.WHEAT] = 0.5}, {placeable = P1})')
+    game.start()
+    check(near(game.hunger("A", "WHEAT"), 0.9) and near(game.hunger("A2", "WHEAT"), 1.1),
+          "SAVE-005 keys in the old form load, the first station by the fixed order gets the key without #")

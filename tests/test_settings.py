@@ -38,7 +38,7 @@ def fallback_to_mod_defaults_then_built_in():
     game = new_game(setup="copyFile = nil")  # the copy can't be made
     check(game.logged("settings loaded from mod defaults") is not None,
           "SET-002 without a readable copy the mod's settings.xml is read")
-    check(game.rm.settings.debug is True, "SET-002 the mod's settings.xml values are used (debug on)")
+    check(game.ev("ReactiveMarkets.getBatch(FT.MILK)") == 20000, "SET-002 the mod's settings.xml values are used (MILK batch)")
     none = new_game(load_map=False, setup="copyFile = nil")
     none.run("ReactiveMarkets.MOD_DIR = '/nowhere/'")
     none.load_map()
@@ -66,7 +66,7 @@ def log_lines_after_reading():
           "SET-004 the log names the file read")
     line = game.logged("[ReactiveMarkets] limits ")
     check(line == "[ReactiveMarkets] limits 0.85-1.15, steps seller 0.04 rival 0.02 per 30000 l, allowance 200000 l, "
-                  "recovery 6.0 days, debug true", f"SET-004 one line lists the values: {line}")
+                  "recovery 6.0 days, debug false", f"SET-004 one line lists the values: {line}")
 
 
 @test
@@ -171,10 +171,31 @@ def shipped_settings_match_the_built_in_defaults():
           "SET-030 steps 0.04 / 0.02 per 30,000 l")
     check(root.find("allowance").get("liters") == "200000", "SET-030 allowance 200,000 l")
     check(root.find("recovery").get("days") == "6", "SET-030 recovery 6 days")
-    check(root.find("debug").get("enabled") == "true", "SET-030 the shipped file has debug on")
+    check(root.find("debug").get("enabled") == "false", "SET-030 the shipped file has debug off")
     fts = {f.get("name"): f.get("batchLiters") for f in root.find("fillTypes")}
     check(fts == {"MILK": "20000"}, f"SET-030 MILK has a 20,000 l batch, nothing else: {fts}")
     built_in = settings(new_game(load_map=False))
     shipped = settings(new_game())
-    check(all(near(built_in[k], shipped[k]) for k in BUILT_IN if k != "debug"),
+    check(shipped["debug"] is False and all(near(built_in[k], shipped[k]) for k in BUILT_IN),
           f"SET-030 the shipped numbers are the built-in ones: {built_in} / {shipped}")
+
+
+@test
+def leaving_puts_the_built_in_values_back():
+    files = Files()
+    files.write(SETTINGS_PATH, '<reactiveMarkets><limits min="0.8" max="1.2"/><allowance liters="5000"/><debug enabled="true"/>'
+                               '<fillTypes><fillType name="WHEAT" batchLiters="10000"/><fillType name="OAT" enabled="false"/>'
+                               '</fillTypes></reactiveMarkets>')
+    game = new_game(files=files)
+    check(settings(game) != BUILT_IN, "the first savegame runs on its own file")
+    game.run("ReactiveMarkets:deleteMap()")
+    check(settings(game) == BUILT_IN, f"SET-016 leaving puts the built-in values back: {settings(game)}")
+    check(game.ev("ReactiveMarkets.getBatch(FT.WHEAT)") == 30000 and game.ev("ReactiveMarkets.isFillTypeEnabled(FT.OAT)"),
+          "SET-016 and drops the fill type entries")
+    files.write(SETTINGS_PATH, '<reactiveMarkets><recovery days="3"/></reactiveMarkets>')
+    game.load_map()
+    expected = dict(BUILT_IN, recoveryDays=3)
+    check(settings(game) == expected, f"SET-016 the next savegame reads its file on top of the built-in values: {settings(game)}")
+    client = new_game(server=False)
+    client.run("ReactiveMarkets.applyServerSettings({allowanceLiters = 1000, maxHunger = 1.5}, true); ReactiveMarkets:deleteMap()")
+    check(settings(client) == BUILT_IN, f"SET-016 a server's numbers don't carry over either: {settings(client)}")
